@@ -93,12 +93,14 @@ public class ConfigZonesTests : IDisposable
         var config = UneConfig();
         config.Dispositions[Dispositions.Simple] = new() { [ZoneNom] = ZoneValide, [ZoneEtoiles] = new Zone(40, 10, 10, 10) };
         config.Dispositions[Dispositions.Hybride] = new() { [ZoneNom] = new Zone(50, 50, 5, 5) };
+        config.Dispositions[Dispositions.HybrideCapacite] = new() { [ZoneNom] = new Zone(60, 60, 5, 5) };
         config.Globales[Dispositions.ZoneFlecheSuivante] = new Zone(0, 0, 100, 80);
 
         var chargee = EnregistrerPuisCharger(config);
 
         Assert.Equal(config.Dispositions[Dispositions.Simple], chargee.Dispositions[Dispositions.Simple]);
         Assert.Equal(config.Dispositions[Dispositions.Hybride], chargee.Dispositions[Dispositions.Hybride]);
+        Assert.Equal(config.Dispositions[Dispositions.HybrideCapacite], chargee.Dispositions[Dispositions.HybrideCapacite]);
         Assert.Equal(config.Globales, chargee.Globales);
     }
 
@@ -123,6 +125,12 @@ public class ConfigZonesTests : IDisposable
         var toutes = Dispositions.ZonesParDisposition.Values.SelectMany(z => z).Concat(Dispositions.ZonesGlobales).Distinct();
 
         Assert.All(toutes, nom => Assert.False(string.IsNullOrWhiteSpace(Dispositions.Consignes.GetValueOrDefault(nom))));
+    }
+
+    [Fact]
+    public void LaDispositionACapaciteSpecialeCalibreLesMemesZonesQueLHybride()
+    {
+        Assert.Equal(Dispositions.ZonesParDisposition[Dispositions.Hybride], Dispositions.ZonesParDisposition[Dispositions.HybrideCapacite]);
     }
 
     [Fact]

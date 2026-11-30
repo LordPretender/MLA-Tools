@@ -8,6 +8,7 @@ internal sealed class FormPrincipale : FormBase
 {
     private const string LibelleSimple = "Calibrer un héros normal";
     private const string LibelleHybride = "Calibrer un héros hybride";
+    private const string LibelleHybrideCapacite = "Calibrer un héros hybride à capacité spéciale";
     private const string LibelleFleche = "Calibrer la flèche suivante";
     private const string LibelleCompetences = "Calibrer les compétences";
     private const string LibellePopup = "Calibrer la popup d'une compétence";
@@ -15,6 +16,7 @@ internal sealed class FormPrincipale : FormBase
     private const string PreparationCommune = "La fenêtre du jeu doit avoir sa taille d'origine.";
     private const string PreparationSimple = "Dans le jeu, affichez la fiche « Info » d'un héros normal (une seule faction), onglet Héros, puis cliquez sur le bouton de cette fiche qui réduit la taille des héros.";
     private const string PreparationHybride = "Dans le jeu, affichez la fiche « Info » d'un héros hybride (deux factions), onglet Héros, puis cliquez sur le bouton de cette fiche qui réduit la taille des héros.";
+    private const string PreparationHybrideCapacite = "Dans le jeu, affichez la fiche « Info » d'un héros hybride qui montre une capacité spéciale sous ses factions (ex. « Pause temporelle »), onglet Héros, puis cliquez sur le bouton de cette fiche qui réduit la taille des héros.";
     private const string PreparationFleche = "Dans le jeu, affichez la fiche « Info » d'un héros, avec la flèche « > » (héros suivant) bien visible.";
     private const string PreparationCompetences = "Dans le jeu, affichez la fiche « Info » d'un héros, onglet Compétence actif, sans popup ouverte : l'onglet et les 4 icônes de compétence doivent être bien visibles.";
     private const string PreparationPopup = "Dans le jeu, affichez la fiche « Info » d'un héros, onglet Compétence actif, puis ouvrez la popup d'une compétence qui affiche au moins 2 tags.";
@@ -30,6 +32,7 @@ internal sealed class FormPrincipale : FormBase
     private readonly Button _boutonRafraichir = new() { Text = "Rafraîchir", AutoSize = true };
     private readonly Button _boutonSimple = new() { AutoSize = true };
     private readonly Button _boutonHybride = new() { AutoSize = true };
+    private readonly Button _boutonHybrideCapacite = new() { AutoSize = true };
     private readonly Button _boutonFleche = new() { AutoSize = true };
     private readonly Button _boutonCompetences = new() { AutoSize = true };
     private readonly Button _boutonPopup = new() { AutoSize = true };
@@ -61,7 +64,7 @@ internal sealed class FormPrincipale : FormBase
         Text = TitreApplication;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
-        ClientSize = new Size(580, 580);
+        ClientSize = new Size(580, 615);
         MinimumSize = Size;
         Controls.Add(ConstruireColonne());
         AbonnerEvenements();
@@ -91,7 +94,7 @@ internal sealed class FormPrincipale : FormBase
         colonne.Controls.Add(OutilsDialogue.Groupe("Fenêtre du jeu", ligneFenetre));
 
         colonne.Controls.Add(OutilsDialogue.Groupe("Calibrage",
-            OutilsDialogue.Pile(_boutonSimple, _boutonHybride, _boutonFleche, _boutonTesterFleche, _boutonCompetences, _boutonPopup)));
+            OutilsDialogue.Pile(_boutonSimple, _boutonHybride, _boutonHybrideCapacite, _boutonFleche, _boutonTesterFleche, _boutonCompetences, _boutonPopup)));
 
         var ligneLireTous = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
         ligneLireTous.Controls.Add(_boutonLireTous);
@@ -110,6 +113,7 @@ internal sealed class FormPrincipale : FormBase
         _boutonRafraichir.Click += (_, _) => RafraichirFenetres();
         _boutonSimple.Click += (_, _) => Calibrer(Dispositions.Simple, PreparationSimple);
         _boutonHybride.Click += (_, _) => Calibrer(Dispositions.Hybride, PreparationHybride);
+        _boutonHybrideCapacite.Click += (_, _) => Calibrer(Dispositions.HybrideCapacite, PreparationHybrideCapacite);
         _boutonFleche.Click += (_, _) => CalibrerLot(Dispositions.LotFleche, PreparationFleche);
         _boutonTesterFleche.Click += (_, _) => TesterFleche();
         _boutonCompetences.Click += (_, _) => CalibrerLot(Dispositions.LotCompetences, PreparationCompetences);
@@ -215,6 +219,7 @@ internal sealed class FormPrincipale : FormBase
         var config = LireConfig();
         _boutonSimple.Text = $"{LibelleSimple} ({Etat(config, Dispositions.Simple)})";
         _boutonHybride.Text = $"{LibelleHybride} ({Etat(config, Dispositions.Hybride)})";
+        _boutonHybrideCapacite.Text = $"{LibelleHybrideCapacite} ({Etat(config, Dispositions.HybrideCapacite)})";
         _boutonFleche.Text = $"{LibelleFleche} ({EtatLot(config, Dispositions.LotFleche)})";
         _boutonCompetences.Text = $"{LibelleCompetences} ({EtatLot(config, Dispositions.LotCompetences)})";
         _boutonPopup.Text = $"{LibellePopup} ({EtatLot(config, Dispositions.LotPopup)})";

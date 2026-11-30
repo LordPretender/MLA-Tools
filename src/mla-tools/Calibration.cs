@@ -9,6 +9,7 @@ internal static class Dispositions
 {
     public const string Simple = "simple";
     public const string Hybride = "hybride";
+    public const string HybrideCapacite = "hybride_capacite";
 
     public const string ZoneNom = "Nom";
     public const string ZoneEtoiles = "Etoiles";
@@ -19,11 +20,15 @@ internal static class Dispositions
     public const string ZoneEquipement = "Equipement";
     public const string ZoneClasse = "Classe";
 
-    // Un héros hybride affiche une ligne « Hybride » et deux factions : le bloc d'info descend, d'où deux mises en page.
+    private static readonly string[] ZonesHybride = [ZoneNom, ZoneEtoiles, ZoneEveil, ZoneFaction1, ZoneFaction2, ZoneEquipement, ZoneClasse];
+
+    // Un héros hybride affiche une ligne « Hybride » et deux factions : le bloc d'info descend.
+    // Une capacité spéciale (« Pause temporelle ») s'intercale en plus sous les factions : mêmes zones, autres positions.
     public static readonly Dictionary<string, string[]> ZonesParDisposition = new()
     {
         [Simple] = [ZoneNom, ZoneEtoiles, ZoneEveil, ZoneFaction, ZoneEquipement, ZoneClasse],
-        [Hybride] = [ZoneNom, ZoneEtoiles, ZoneEveil, ZoneFaction1, ZoneFaction2, ZoneEquipement, ZoneClasse],
+        [Hybride] = ZonesHybride,
+        [HybrideCapacite] = ZonesHybride,
     };
 
     public const string ZoneFlecheSuivante = "FlecheSuivante";
