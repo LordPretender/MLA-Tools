@@ -38,7 +38,7 @@ internal static class Scanner
 
                 if (lireCompetences)
                 {
-                    hero = await AjouterCompetencesAsync(hero, fenetre, config, delaiApresClicMs, ongletCompetenceOuvert);
+                    hero = await AjouterCompetencesAsync(hero, fenetre, config, delaiApresClicMs, ongletCompetenceOuvert, heros.Count + 1);
                     ongletCompetenceOuvert = true;
                 }
 
@@ -63,7 +63,7 @@ internal static class Scanner
     }
 
     // L'onglet reste actif quand la flèche change de héros : un seul clic, une fois la fiche du premier héros lue.
-    private static async Task<HeroLu> AjouterCompetencesAsync(HeroLu hero, IntPtr fenetre, ConfigZones config, int delaiApresClicMs, bool ongletOuvert)
+    private static async Task<HeroLu> AjouterCompetencesAsync(HeroLu hero, IntPtr fenetre, ConfigZones config, int delaiApresClicMs, bool ongletOuvert, int rangHeros)
     {
         if (!ongletOuvert)
         {
@@ -71,7 +71,7 @@ internal static class Scanner
             await Task.Delay(delaiApresClicMs);
         }
 
-        var competences = await LecteurCompetences.LireAsync(fenetre, config, delaiApresClicMs);
+        var competences = await LecteurCompetences.LireAsync(fenetre, config, delaiApresClicMs, rangHeros);
         return hero with { Competences = competences, Alertes = [.. hero.Alertes, .. competences.SelectMany(c => c.Alertes)] };
     }
 

@@ -14,7 +14,8 @@ internal static class LecteurCompetences
     private const double FractionType = 0.3;
 
     // Noms des images du diagnostic OCR (voir Ocr.DiagnostiquerCapture).
-    private const string PrefixeEtiquette = "competence";
+    private const string PrefixeHeros = "heros";
+    private const string SegmentCompetence = "_competence";
     private const string SuffixeType = "_type";
     private const string SuffixeTags = "_tags";
 
@@ -32,9 +33,13 @@ internal static class LecteurCompetences
     // L'OCR prend le « o » isolé pour un zéro (« A0E ») : entre deux lettres, un zéro ne peut être qu'un « o ».
     private const string ZeroEntreLettres = @"(?<=\p{L})0(?=\p{L})";
     private const string LettreO = "o";
+    // L'OCR rend « AoE » de plusieurs façons (« AO E », « A0 E ») : sans libellé unique, le même tag aurait deux clés.
+    private const string VariantesZoneEffet = @"(?i)\ba[o0]\s*e\b";
+    private const string TagZoneEffet = "AoE";
 
     // Ouvre chaque popup de compétence, la lit puis la ferme : l'onglet Compétence doit déjà être affiché.
-    public static async Task<IReadOnlyList<CompetenceLue>> LireAsync(IntPtr fenetre, ConfigZones config, int delaiApresClicMs)
+    // Le rang du héros dans le scan ne sert qu'à nommer les images de diagnostic, pour qu'un héros n'écrase pas le précédent.
+    public static async Task<IReadOnlyList<CompetenceLue>> LireAsync(IntPtr fenetre, ConfigZones config, int delaiApresClicMs, int rangHeros)
     {
         var competences = new List<CompetenceLue>();
         for (var i = 0; i < ZonesCompetences.Length; i++)
@@ -44,7 +49,7 @@ internal static class LecteurCompetences
 
             using (var capture = FenetreCapture.Capturer(fenetre))
             {
-                competences.Add(await LireAsync(capture, config, i + 1));
+                competences.Add(await LireAsync(capture, config, i + 1, rangHeros));
             }
 
             // La popup se ferme en recliquant sur l'onglet Compétence.
@@ -54,8 +59,8 @@ internal static class LecteurCompetences
         return competences;
     }
 
-    // Prend une capture déjà prise : la lecture ne touche ni la fenêtre du jeu ni le disque.
-    public static async Task<CompetenceLue> LireAsync(Bitmap capture, ConfigZones config, int numero)
+    // Prend une capture déjà prise : la lecture ne touche pas la fenêtre du jeu, et n'écrit sur le disque que les images du diagnostic OCR quand il est activé.
+    public static async Task<CompetenceLue> LireAsync(Bitmap capture, ConfigZones config, int numero, int rangHeros)
     {
         config.VerifierTaille(capture.Size, "La capture");
         if (!config.Globales.TryGetValue(ZonePopupTags, out var zone))
@@ -65,7 +70,7 @@ internal static class LecteurCompetences
 
         // Aucun trait trouvé : zone inchangée, l'alerte de lecture reste le filet de sécurité.
         zone = zone with { Y = zone.Y + DecalageVertical(capture, zone) };
-        var etiquette = $"{PrefixeEtiquette}{numero}";
+        var etiquette = $"{PrefixeHeros}{rangHeros:D3}{SegmentCompetence}{numero}";
         Ocr.DiagnostiquerCapture(capture, zone, etiquette);
         var largeurType = (int)(zone.Largeur * FractionType);
         // Deux lectures distinctes : le type est gris clair sur fond sombre, les tags sont blancs sur des pastilles de couleur.
@@ -173,6 +178,7 @@ internal static class LecteurCompetences
         foreach (var pastille in pastilles)
         {
             var tag = Regex.Replace(Referentiel.Compacter(pastille), ZeroEntreLettres, LettreO);
+            tag = Regex.Replace(tag, VariantesZoneEffet, TagZoneEffet);
             var norme = Referentiel.Normaliser(tag);
             if (norme.Length > 0 && dejaVus.Add(norme))
             {

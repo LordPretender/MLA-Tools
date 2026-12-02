@@ -105,6 +105,23 @@ public class LecteurCompetencesTests
         Assert.Equal([attendu], LecteurCompetences.RetenirTags([lu]));
     }
 
+    [Theory]
+    [InlineData("AoE")]
+    [InlineData("AO E")]
+    [InlineData("Ao E")]
+    [InlineData("A0 E")]
+    [InlineData("AOE")]
+    public void RetenirTags_VarianteDeZoneEffet_LibelleUnique(string lu)
+    {
+        Assert.Equal(["AoE"], LecteurCompetences.RetenirTags([lu]));
+    }
+
+    [Fact]
+    public void RetenirTags_DeuxVariantesDeZoneEffet_UnSeulTag()
+    {
+        Assert.Equal(["AoE"], LecteurCompetences.RetenirTags(["AO E", "AoE"]));
+    }
+
     [Fact]
     public void RetenirTags_AucunePastille_ListeVide()
     {
