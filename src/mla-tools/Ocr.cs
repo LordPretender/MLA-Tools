@@ -15,6 +15,8 @@ internal static class Ocr
 
     // Le moteur OCR lit mal les petits caractères : on agrandit la zone avant de la lui soumettre.
     private const int Agrandissement = 3;
+    // Les pastilles font exception : à ×2 comme à ×3 le moteur ne rend que « Bouclier » sur « Bouclier » et « Buff » ; à ×2,5 il rend les deux.
+    private const double AgrandissementPastilles = 2.5;
 
     // Le moteur ne lit pas un texte qui touche les bords de l'image (« Nana » remplit presque toute la hauteur de sa zone).
     private const int MargeContraste = 40;
@@ -86,7 +88,7 @@ internal static class Ocr
     public static async Task<IReadOnlyList<string>> LirePastillesAsync(Bitmap capture, Zone zone, string? etiquette = null)
     {
         var moteur = ObtenirMoteur();
-        using var agrandie = Agrandir(capture, zone);
+        using var agrandie = Agrandir(capture, zone, AgrandissementPastilles);
         using var seuillee = IsolerTexteClair(agrandie, c => Math.Min(c.R, Math.Min(c.G, c.B)) >= SeuilCanalTexteBlanc);
         Diagnostiquer(etiquette, SeuilCanalTexteBlanc, agrandie, seuillee);
         var mots = await ReconnaitreMotsAsync(moteur, seuillee);
@@ -385,10 +387,10 @@ internal static class Ocr
         return chiffre;
     }
 
-    private static Bitmap Agrandir(Bitmap capture, Zone zone)
+    private static Bitmap Agrandir(Bitmap capture, Zone zone, double facteur = Agrandissement)
     {
         var source = new Rectangle(zone.X, zone.Y, zone.Largeur, zone.Hauteur);
-        var agrandie = new Bitmap(zone.Largeur * Agrandissement, zone.Hauteur * Agrandissement);
+        var agrandie = new Bitmap((int)(zone.Largeur * facteur), (int)(zone.Hauteur * facteur));
         using var g = Graphics.FromImage(agrandie);
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.DrawImage(capture, new Rectangle(Point.Empty, agrandie.Size), source, GraphicsUnit.Pixel);
