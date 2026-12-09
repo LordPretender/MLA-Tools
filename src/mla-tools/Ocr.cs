@@ -21,8 +21,8 @@ internal static class Ocr
     // Les pastilles font exception : à ×2 comme à ×3 le moteur ne rend que « Bouclier » sur « Bouclier » et « Buff » ; à ×2,5 il rend les deux.
     private const double AgrandissementPastilles = 2.5;
 
-    // Le moteur ne rend parfois rien à ×2,5 sur une pastille nette (« AoE », « Buff » seuls) alors qu'une autre échelle la lit : aucune échelle n'est fiable seule, on les essaie à la suite.
-    private static readonly double[] AgrandissementsPastillesRepli = [2, 3, 4, 1.5, 1];
+    // Le moteur ne rend parfois rien à ×2,5 sur une pastille nette (« AoE », « Buff » seuls) alors qu'une autre échelle la lit : aucune échelle n'est fiable seule, et un pixel d'écart sur la taille de l'image change le résultat (chaque pastille n'est lue qu'à 20 à 40 % des échelles). On balaie donc finement, les échelles les plus souvent lues en premier.
+    private static readonly double[] AgrandissementsPastillesRepli = [1.75, 2, 2.25, 2.75, 3, 3.5, 3.75, 1.5, 1.25, 4, 1];
 
     // Le moteur ne lit pas un texte qui touche les bords de l'image (« Nana » remplit presque toute la hauteur de sa zone).
     private const int MargeContraste = 40;
