@@ -21,6 +21,9 @@ internal static class Ocr
     // Les pastilles font exception : à ×2 comme à ×3 le moteur ne rend que « Bouclier » sur « Bouclier » et « Buff » ; à ×2,5 il rend les deux.
     private const double AgrandissementPastilles = 2.5;
 
+    // Le moteur ne rend parfois rien à ×2,5 sur une pastille nette (« AoE », « Buff » seuls) alors qu'une autre échelle la lit : aucune échelle n'est fiable seule, on les essaie à la suite.
+    private static readonly double[] AgrandissementsPastillesRepli = [2, 3, 4, 1.5, 1];
+
     // Le moteur ne lit pas un texte qui touche les bords de l'image (« Nana » remplit presque toute la hauteur de sa zone).
     private const int MargeContraste = 40;
 
@@ -92,7 +95,7 @@ internal static class Ocr
     {
         var moteur = ObtenirMoteur();
         using var agrandie = Agrandir(capture, zone, AgrandissementPastilles);
-        using var seuillee = IsolerTexteClair(agrandie, c => Math.Min(c.R, Math.Min(c.G, c.B)) >= SeuilCanalTexteBlanc, out var texteBlancPresent);
+        using var seuillee = IsolerTexteClair(agrandie, EstTexteBlanc, out var texteBlancPresent);
         Diagnostiquer(etiquette, SeuilCanalTexteBlanc, agrandie, seuillee);
         if (!texteBlancPresent)
         {
@@ -102,10 +105,33 @@ internal static class Ocr
         var mots = await ReconnaitreMotsAsync(moteur, seuillee);
         if (mots.Count == 0)
         {
+            mots = await LireAutresEchellesAsync(moteur, capture, zone);
+        }
+        if (mots.Count == 0)
+        {
             mots = await LireAvecContrasteAsync(agrandie, image => ReconnaitreMotsAsync(moteur, image), lus => lus.Count == 0);
         }
         return new PastillesLues(RegrouperMots(mots), true);
     }
+
+    // Premier résultat non vide parmi les échelles de repli ; vide si aucune ne lit rien.
+    private static async Task<List<MotLu>> LireAutresEchellesAsync(OcrEngine moteur, Bitmap capture, Zone zone)
+    {
+        foreach (var facteur in AgrandissementsPastillesRepli)
+        {
+            using var agrandie = Agrandir(capture, zone, facteur);
+            using var seuillee = IsolerTexteClair(agrandie, EstTexteBlanc);
+            var mots = await ReconnaitreMotsAsync(moteur, seuillee);
+            if (mots.Count > 0)
+            {
+                return mots;
+            }
+        }
+
+        return [];
+    }
+
+    private static bool EstTexteBlanc(Color c) => Math.Min(c.R, Math.Min(c.G, c.B)) >= SeuilCanalTexteBlanc;
 
     // Les mots proches sont réunis : ils viennent d'une même pastille.
     internal static List<string> RegrouperMots(IEnumerable<MotLu> mots)
