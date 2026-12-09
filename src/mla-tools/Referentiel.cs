@@ -51,6 +51,9 @@ internal static class Referentiel
         return sb.ToString().Trim();
     }
 
+    // Clé d'un tag de compétence : l'OCR sépare parfois un mot court (« Ao E »), les espaces n'ont donc aucun sens dans la clé ; le libellé lu garde les siens.
+    public static string NormaliserTag(string texte) => Normaliser(texte).Replace(" ", string.Empty);
+
     // Deux fiches forment un même héros en combat quand l'une porte le nom de l'autre précédé d'un qualificatif (« Singularity Lunox » et « Lunox »).
     // La famille est l'identifiant du nom le plus court du groupe ; un nom vide ne rejoint aucun groupe.
     public static Dictionary<int, int> Familles(IEnumerable<(int Id, string Nom)> heros)

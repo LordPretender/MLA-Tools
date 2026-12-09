@@ -160,6 +160,16 @@ public class LecteurCompetencesTests
     }
 
     [Fact]
+    public void Construire_AucunePastilleDansLaPopup_GardeLeTypeSansAlerteDeTag()
+    {
+        var competence = LecteurCompetences.Construire(NumeroCompetence, "Passif", [], pastillesPresentes: false);
+
+        Assert.Equal("Passif", competence.Type);
+        Assert.Empty(competence.Tags);
+        Assert.Empty(competence.Alertes);
+    }
+
+    [Fact]
     public void Construire_RienDeLisible_DeuxAlertes()
     {
         var competence = LecteurCompetences.Construire(NumeroCompetence, "", []);

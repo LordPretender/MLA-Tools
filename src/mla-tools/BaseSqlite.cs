@@ -338,7 +338,7 @@ internal static class BaseSqlite
         var dejaVus = new HashSet<string>();
         foreach (var lu in tags)
         {
-            var tag = Referentiel.Normaliser(lu);
+            var tag = Referentiel.NormaliserTag(lu);
             if (tag.Length == 0 || !dejaVus.Add(tag))
             {
                 continue;
@@ -398,7 +398,7 @@ internal static class BaseSqlite
     public static IReadOnlyList<int> HerosAyantTag(string tag, string chemin)
     {
         using var connexion = Ouvrir(chemin);
-        using var commande = Creer(connexion, null, "SELECT DISTINCT hero_id FROM competences_tags WHERE tag = $tag ORDER BY hero_id", ("$tag", Referentiel.Normaliser(tag)));
+        using var commande = Creer(connexion, null, "SELECT DISTINCT hero_id FROM competences_tags WHERE tag = $tag ORDER BY hero_id", ("$tag", Referentiel.NormaliserTag(tag)));
         using var lecteur = commande.ExecuteReader();
 
         var resultat = new List<int>();

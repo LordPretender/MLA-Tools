@@ -9,6 +9,9 @@ namespace MlaTools;
 /// <summary>Mot reconnu par l'OCR, avec sa position dans l'image soumise.</summary>
 internal readonly record struct MotLu(string Texte, double Gauche, double Largeur, double Hauteur);
 
+/// <summary>Pastilles lues d'une popup ; <paramref name="TexteBlancPresent"/> faux = la zone n'a aucune pastille (rien à lire, ce n'est pas un échec de l'OCR).</summary>
+internal sealed record PastillesLues(IReadOnlyList<string> Textes, bool TexteBlancPresent);
+
 internal static class Ocr
 {
     private const string CodeLangue = "fr";
@@ -83,20 +86,25 @@ internal static class Ocr
 
     /// <summary>
     /// Lit des pastilles de tags alignées, de couleurs différentes : seul le texte blanc reste, en noir sur blanc.
-    /// Retourne un texte par pastille, de gauche à droite.
+    /// Retourne un texte par pastille, de gauche à droite. Sans aucun pixel blanc, l'OCR n'est pas lancé : le repli contrasté lirait le décor.
     /// </summary>
-    public static async Task<IReadOnlyList<string>> LirePastillesAsync(Bitmap capture, Zone zone, string? etiquette = null)
+    public static async Task<PastillesLues> LirePastillesAsync(Bitmap capture, Zone zone, string? etiquette = null)
     {
         var moteur = ObtenirMoteur();
         using var agrandie = Agrandir(capture, zone, AgrandissementPastilles);
-        using var seuillee = IsolerTexteClair(agrandie, c => Math.Min(c.R, Math.Min(c.G, c.B)) >= SeuilCanalTexteBlanc);
+        using var seuillee = IsolerTexteClair(agrandie, c => Math.Min(c.R, Math.Min(c.G, c.B)) >= SeuilCanalTexteBlanc, out var texteBlancPresent);
         Diagnostiquer(etiquette, SeuilCanalTexteBlanc, agrandie, seuillee);
+        if (!texteBlancPresent)
+        {
+            return new PastillesLues([], false);
+        }
+
         var mots = await ReconnaitreMotsAsync(moteur, seuillee);
         if (mots.Count == 0)
         {
             mots = await LireAvecContrasteAsync(agrandie, image => ReconnaitreMotsAsync(moteur, image), lus => lus.Count == 0);
         }
-        return RegrouperMots(mots);
+        return new PastillesLues(RegrouperMots(mots), true);
     }
 
     // Les mots proches sont réunis : ils viennent d'une même pastille.
@@ -217,8 +225,11 @@ internal static class Ocr
     }
 
     // Les pixels reconnus comme texte passent en noir, tout le reste en blanc.
-    private static Bitmap IsolerTexteClair(Bitmap source, Func<Color, bool> estTexte)
+    private static Bitmap IsolerTexteClair(Bitmap source, Func<Color, bool> estTexte) => IsolerTexteClair(source, estTexte, out _);
+
+    private static Bitmap IsolerTexteClair(Bitmap source, Func<Color, bool> estTexte, out bool texteTrouve)
     {
+        texteTrouve = false;
         var sortie = new Bitmap(source.Width + 2 * MargeContraste, source.Height + 2 * MargeContraste);
         using (var g = Graphics.FromImage(sortie))
         {
@@ -232,6 +243,7 @@ internal static class Ocr
                 if (estTexte(source.GetPixel(x, y)))
                 {
                     sortie.SetPixel(MargeContraste + x, MargeContraste + y, Color.Black);
+                    texteTrouve = true;
                 }
             }
         }

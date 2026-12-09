@@ -14,6 +14,7 @@ public class BaseSqliteCompetencesTests : IDisposable
     private const string TagControler = "Contrôler";
     private const string TagZone = "AoE";
     private const string TagZoneNormalise = "aoe";
+    private const string TagZoneSepare = "Ao E";
     private const string TagSoignerNormalise = "soigner";
     private const string TagControlerNormalise = "controler";
     private const string TagControlerMajuscules = "CONTROLER";
@@ -148,6 +149,19 @@ public class BaseSqliteCompetencesTests : IDisposable
         // Le doublon « CONTROLER » d'Alpha est écarté ; entre « Contrôler » et « controler », la majuscule précède.
         Assert.Equal(new TagRecense(TagControlerNormalise, TagControler, 2), Assert.Single(tags));
         Assert.Equal([TagControler], Assert.Single(BaseSqlite.LireCompetences(_base.Chemin), c => c.HeroId == alpha).Tags);
+    }
+
+    [Fact]
+    public void EnregistrerCompetence_TagsAvecOuSansEspace_SontUnSeulTag()
+    {
+        var alpha = AjouterHero(Alpha);
+        var beta = AjouterHero(Beta);
+        BaseSqlite.EnregistrerCompetence(alpha, PremiereCompetence, TypeCompetence, [TagZoneSepare], _base.Chemin);
+        BaseSqlite.EnregistrerCompetence(beta, PremiereCompetence, TypeCompetence, [TagZone], _base.Chemin);
+
+        // La clé n'a plus d'espace ; le libellé affiché est le premier par ordre de tri (l'espace précède la lettre).
+        Assert.Equal(new TagRecense(TagZoneNormalise, TagZoneSepare, 2), Assert.Single(BaseSqlite.ListerTagsDistincts(_base.Chemin)));
+        Assert.Equal([alpha, beta], BaseSqlite.HerosAyantTag(TagZoneSepare, _base.Chemin));
     }
 
     [Fact]

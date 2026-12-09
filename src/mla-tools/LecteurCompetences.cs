@@ -76,7 +76,7 @@ internal static class LecteurCompetences
         // Deux lectures distinctes : le type est gris clair sur fond sombre, les tags sont blancs sur des pastilles de couleur.
         var texteType = await Ocr.LireTexteClairAsync(capture, zone with { Largeur = largeurType }, etiquette + SuffixeType);
         var pastilles = await Ocr.LirePastillesAsync(capture, zone with { X = zone.X + largeurType, Largeur = zone.Largeur - largeurType }, etiquette + SuffixeTags);
-        return Construire(numero, texteType, pastilles);
+        return Construire(numero, texteType, pastilles.Textes, pastilles.TexteBlancPresent);
     }
 
     // Écart vertical entre le trait séparateur trouvé et celui attendu d'après la zone calibrée ; 0 si aucun trait n'est reconnu.
@@ -154,7 +154,8 @@ internal static class LecteurCompetences
     }
 
     // Un type ou un tag illisible n'arrête rien : la compétence est gardée telle quelle, avec une alerte pour la revoir.
-    internal static CompetenceLue Construire(int numero, string texteType, IEnumerable<string> pastilles)
+    // Une popup sans pastille (passif d'un héros sans tag) n'est pas une erreur de lecture : pas d'alerte « aucun tag lu ».
+    internal static CompetenceLue Construire(int numero, string texteType, IEnumerable<string> pastilles, bool pastillesPresentes = true)
     {
         var type = Referentiel.Compacter(texteType);
         var tags = RetenirTags(pastilles);
@@ -163,7 +164,7 @@ internal static class LecteurCompetences
         {
             alertes.Add($"Compétence {numero} : type illisible");
         }
-        if (tags.Count == 0)
+        if (tags.Count == 0 && pastillesPresentes)
         {
             alertes.Add($"Compétence {numero} : aucun tag lu");
         }
@@ -179,7 +180,7 @@ internal static class LecteurCompetences
         {
             var tag = Regex.Replace(Referentiel.Compacter(pastille), ZeroEntreLettres, LettreO);
             tag = Regex.Replace(tag, VariantesZoneEffet, TagZoneEffet);
-            var norme = Referentiel.Normaliser(tag);
+            var norme = Referentiel.NormaliserTag(tag);
             if (norme.Length > 0 && dejaVus.Add(norme))
             {
                 tags.Add(tag);

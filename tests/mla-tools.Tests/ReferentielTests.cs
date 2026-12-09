@@ -24,6 +24,13 @@ public class ReferentielTests
         Assert.Equal(attendu, Referentiel.Normaliser(texte));
 
     [Theory]
+    [InlineData("Ao E", "aoe")]
+    [InlineData("Se  Déplacer", "sedeplacer")]
+    [InlineData("(.)", "")]
+    public void NormaliserTag_RetireAussiLesEspaces(string texte, string attendu) =>
+        Assert.Equal(attendu, Referentiel.NormaliserTag(texte));
+
+    [Theory]
     [InlineData("arts   martiaux", ArtsMartiauxNormalise)]
     [InlineData("arts\r\nmartiaux", ArtsMartiauxNormalise)]
     [InlineData("  arts \n\n martiaux  ", ArtsMartiauxNormalise)]
