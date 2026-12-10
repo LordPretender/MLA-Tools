@@ -6,10 +6,7 @@ using Windows.Media.Ocr;
 
 namespace MlaTools;
 
-/// <summary>Mot reconnu par l'OCR, avec sa position dans l'image soumise.</summary>
-internal readonly record struct MotLu(string Texte, double Gauche, double Largeur, double Hauteur);
-
-/// <summary>Pastilles lues d'une popup ; <paramref name="TexteBlancPresent"/> faux = la zone n'a aucune pastille (rien à lire, ce n'est pas un échec de l'OCR).</summary>
+/// <summary>Pastilles lues d'une popup, une entrée par pastille (vide si illisible) ; <paramref name="TexteBlancPresent"/> faux = la zone n'a aucune pastille (rien à lire, ce n'est pas un échec de l'OCR).</summary>
 internal sealed record PastillesLues(IReadOnlyList<string> Textes, bool TexteBlancPresent);
 
 internal static class Ocr
@@ -18,7 +15,7 @@ internal static class Ocr
 
     // Le moteur OCR lit mal les petits caractères : on agrandit la zone avant de la lui soumettre.
     private const int Agrandissement = 3;
-    // Les pastilles font exception : à ×2 comme à ×3 le moteur ne rend que « Bouclier » sur « Bouclier » et « Buff » ; à ×2,5 il rend les deux.
+    // Les pastilles font exception : ×2,5 est l'échelle qui les lit le plus souvent.
     private const double AgrandissementPastilles = 2.5;
 
     // Le moteur ne rend parfois rien à ×2,5 sur une pastille nette (« AoE », « Buff » seuls) alors qu'une autre échelle la lit : aucune échelle n'est fiable seule, et un pixel d'écart sur la taille de l'image change le résultat (chaque pastille n'est lue qu'à 20 à 40 % des échelles). On balaie donc finement, les échelles les plus souvent lues en premier.
@@ -31,8 +28,10 @@ internal static class Ocr
     private const int SeuilLuminositeMinimal = 120;
     // Texte blanc d'une pastille : les trois canaux sont hauts, alors qu'un reflet sur une pastille colorée garde au moins un canal bas tout en étant très lumineux.
     private const int SeuilCanalTexteBlanc = 180;
-    // Écart horizontal, en hauteurs de texte, sous lequel deux mots appartiennent à la même pastille (l'OCR coupe parfois « AoE ») ; deux pastilles sont bien plus espacées.
-    private const double EcartMaxMotsParHauteur = 0.8;
+    // Écart horizontal, en hauteurs de texte, sous lequel deux groupes de pixels blancs appartiennent à la même pastille (lettres, mots de « Se Déplacer ») ; les textes de deux pastilles sont bien plus espacés.
+    private const double EcartMaxLettresParHauteur = 0.8;
+    // Marge gardée autour du texte d'une pastille isolée, en hauteurs de texte : assez pour l'interpolation, trop peu pour atteindre la voisine.
+    private const double MargePastilleParHauteur = 0.5;
     private const int NiveauxGris = 256;
     private const int EpaisseurCadreDiagnostic = 3;
     private const string VariableDiagnostic = "MLA_OCR_DIAGNOSTIC";
@@ -89,69 +88,93 @@ internal static class Ocr
 
     /// <summary>
     /// Lit des pastilles de tags alignées, de couleurs différentes : seul le texte blanc reste, en noir sur blanc.
-    /// Retourne un texte par pastille, de gauche à droite. Sans aucun pixel blanc, l'OCR n'est pas lancé : le repli contrasté lirait le décor.
+    /// Chaque pastille est lue séparément, de gauche à droite, à plusieurs échelles tant que <paramref name="estConnu"/> refuse le texte.
+    /// Sans aucun pixel blanc, l'OCR n'est pas lancé : le repli contrasté lirait le décor.
     /// </summary>
-    public static async Task<PastillesLues> LirePastillesAsync(Bitmap capture, Zone zone, string? etiquette = null)
+    public static async Task<PastillesLues> LirePastillesAsync(Bitmap capture, Zone zone, Func<string, bool> estConnu, string? etiquette = null)
     {
         var moteur = ObtenirMoteur();
-        using var agrandie = Agrandir(capture, zone, AgrandissementPastilles);
-        using var seuillee = IsolerTexteClair(agrandie, EstTexteBlanc, out var texteBlancPresent);
-        Diagnostiquer(etiquette, SeuilCanalTexteBlanc, agrandie, seuillee);
-        if (!texteBlancPresent)
+        using (var agrandie = Agrandir(capture, zone, AgrandissementPastilles))
+        using (var seuillee = IsolerTexteClair(agrandie, EstTexteBlanc))
         {
-            return new PastillesLues([], false);
+            Diagnostiquer(etiquette, SeuilCanalTexteBlanc, agrandie, seuillee);
         }
 
-        var mots = await ReconnaitreMotsAsync(moteur, seuillee);
-        if (mots.Count == 0)
+        var textes = new List<string>();
+        foreach (var pastille in DecouperPastilles(capture, zone))
         {
-            mots = await LireAutresEchellesAsync(moteur, capture, zone);
+            textes.Add(await LirePastilleAsync(moteur, capture, pastille, estConnu));
         }
-        if (mots.Count == 0)
-        {
-            mots = await LireAvecContrasteAsync(agrandie, image => ReconnaitreMotsAsync(moteur, image), lus => lus.Count == 0);
-        }
-        return new PastillesLues(RegrouperMots(mots), true);
+
+        return new PastillesLues(textes, textes.Count > 0);
     }
 
-    // Premier résultat non vide parmi les échelles de repli ; vide si aucune ne lit rien.
-    private static async Task<List<MotLu>> LireAutresEchellesAsync(OcrEngine moteur, Bitmap capture, Zone zone)
+    // Le premier texte connu l'emporte ; à défaut le premier texte non vide, que l'appelant signalera.
+    private static async Task<string> LirePastilleAsync(OcrEngine moteur, Bitmap capture, Zone pastille, Func<string, bool> estConnu)
     {
-        foreach (var facteur in AgrandissementsPastillesRepli)
+        var premier = string.Empty;
+        foreach (var facteur in AgrandissementsPastillesRepli.Prepend(AgrandissementPastilles))
         {
-            using var agrandie = Agrandir(capture, zone, facteur);
+            using var agrandie = Agrandir(capture, pastille, facteur);
             using var seuillee = IsolerTexteClair(agrandie, EstTexteBlanc);
-            var mots = await ReconnaitreMotsAsync(moteur, seuillee);
-            if (mots.Count > 0)
+            var texte = await ReconnaitreAsync(moteur, seuillee);
+            if (estConnu(texte))
             {
-                return mots;
+                return texte;
+            }
+
+            if (premier.Length == 0)
+            {
+                premier = texte;
             }
         }
 
-        return [];
+        if (premier.Length > 0)
+        {
+            return premier;
+        }
+
+        using var image = Agrandir(capture, pastille, AgrandissementPastilles);
+        return await LireAvecContrasteAsync(image, lue => ReconnaitreAsync(moteur, lue), texte => texte.Length == 0);
+    }
+
+    // Une zone par pastille, d'après les colonnes contenant du texte blanc, sur toute la hauteur de la zone.
+    internal static List<Zone> DecouperPastilles(Bitmap capture, Zone zone)
+    {
+        var groupes = new List<(int Debut, int Fin, int Haut, int Bas)>();
+        for (var x = zone.X; x < zone.X + zone.Largeur; x++)
+        {
+            var lignes = Enumerable.Range(zone.Y, zone.Hauteur).Where(y => EstTexteBlanc(capture.GetPixel(x, y))).ToList();
+            if (lignes.Count == 0)
+            {
+                continue;
+            }
+
+            var (haut, bas) = (lignes[0], lignes[^1]);
+            if (groupes.Count > 0)
+            {
+                var g = groupes[^1];
+                var hauteurTexte = Math.Max(g.Bas, bas) - Math.Min(g.Haut, haut) + 1;
+                if (x - g.Fin <= EcartMaxLettresParHauteur * hauteurTexte)
+                {
+                    groupes[^1] = (g.Debut, x, Math.Min(g.Haut, haut), Math.Max(g.Bas, bas));
+                    continue;
+                }
+            }
+
+            groupes.Add((x, x, haut, bas));
+        }
+
+        return groupes.Select(g =>
+        {
+            var marge = (int)(MargePastilleParHauteur * (g.Bas - g.Haut + 1));
+            var gauche = Math.Max(zone.X, g.Debut - marge);
+            var droite = Math.Min(zone.X + zone.Largeur, g.Fin + 1 + marge);
+            return zone with { X = gauche, Largeur = droite - gauche };
+        }).ToList();
     }
 
     private static bool EstTexteBlanc(Color c) => Math.Min(c.R, Math.Min(c.G, c.B)) >= SeuilCanalTexteBlanc;
-
-    // Les mots proches sont réunis : ils viennent d'une même pastille.
-    internal static List<string> RegrouperMots(IEnumerable<MotLu> mots)
-    {
-        var groupes = new List<string>();
-        MotLu? precedent = null;
-        foreach (var mot in mots.OrderBy(m => m.Gauche))
-        {
-            if (precedent is { } p && mot.Gauche - (p.Gauche + p.Largeur) <= EcartMaxMotsParHauteur * Math.Max(p.Hauteur, mot.Hauteur))
-            {
-                groupes[^1] = $"{groupes[^1]} {mot.Texte}";
-            }
-            else
-            {
-                groupes.Add(mot.Texte);
-            }
-            precedent = mot;
-        }
-        return groupes;
-    }
 
     internal static float Gris(Color c) => 0.299f * c.R + 0.587f * c.G + 0.114f * c.B;
 
@@ -251,11 +274,8 @@ internal static class Ocr
     }
 
     // Les pixels reconnus comme texte passent en noir, tout le reste en blanc.
-    private static Bitmap IsolerTexteClair(Bitmap source, Func<Color, bool> estTexte) => IsolerTexteClair(source, estTexte, out _);
-
-    private static Bitmap IsolerTexteClair(Bitmap source, Func<Color, bool> estTexte, out bool texteTrouve)
+    private static Bitmap IsolerTexteClair(Bitmap source, Func<Color, bool> estTexte)
     {
-        texteTrouve = false;
         var sortie = new Bitmap(source.Width + 2 * MargeContraste, source.Height + 2 * MargeContraste);
         using (var g = Graphics.FromImage(sortie))
         {
@@ -269,7 +289,6 @@ internal static class Ocr
                 if (estTexte(source.GetPixel(x, y)))
                 {
                     sortie.SetPixel(MargeContraste + x, MargeContraste + y, Color.Black);
-                    texteTrouve = true;
                 }
             }
         }
@@ -368,12 +387,6 @@ internal static class Ocr
 
     private static async Task<string> ReconnaitreAsync(OcrEngine moteur, Bitmap image) =>
         (await AnalyserAsync(moteur, image)).Text.Trim();
-
-    private static async Task<List<MotLu>> ReconnaitreMotsAsync(OcrEngine moteur, Bitmap image) =>
-        (await AnalyserAsync(moteur, image)).Lines
-            .SelectMany(ligne => ligne.Words)
-            .Select(mot => new MotLu(mot.Text, mot.BoundingRect.X, mot.BoundingRect.Width, mot.BoundingRect.Height))
-            .ToList();
 
     private static async Task<OcrResult> AnalyserAsync(OcrEngine moteur, Bitmap image)
     {

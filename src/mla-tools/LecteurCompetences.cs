@@ -36,6 +36,11 @@ internal static class LecteurCompetences
     // L'OCR rend « AoE » de plusieurs façons (« AO E », « A0 E ») : sans libellé unique, le même tag aurait deux clés.
     private const string VariantesZoneEffet = @"(?i)\ba[o0]\s*e\b";
     private const string TagZoneEffet = "AoE";
+    // Tags déjà rencontrés dans le jeu, sous leur clé normalisée : une lecture absente de la liste est retentée, puis gardée avec une alerte (le jeu peut en avoir d'autres).
+    private static readonly HashSet<string> TagsConnus = new[]
+    {
+        "Affaiblissement", TagZoneEffet, "Bouclier", "Buff", "Burst", "Contrôler", "Dégâts", "Se Déplacer", "Soigner",
+    }.Select(Referentiel.NormaliserTag).ToHashSet();
 
     // Ouvre chaque popup de compétence, la lit puis la ferme : l'onglet Compétence doit déjà être affiché.
     // Le rang du héros dans le scan ne sert qu'à nommer les images de diagnostic, pour qu'un héros n'écrase pas le précédent.
@@ -75,7 +80,7 @@ internal static class LecteurCompetences
         var largeurType = (int)(zone.Largeur * FractionType);
         // Deux lectures distinctes : le type est gris clair sur fond sombre, les tags sont blancs sur des pastilles de couleur.
         var texteType = await Ocr.LireTexteClairAsync(capture, zone with { Largeur = largeurType }, etiquette + SuffixeType);
-        var pastilles = await Ocr.LirePastillesAsync(capture, zone with { X = zone.X + largeurType, Largeur = zone.Largeur - largeurType }, etiquette + SuffixeTags);
+        var pastilles = await Ocr.LirePastillesAsync(capture, zone with { X = zone.X + largeurType, Largeur = zone.Largeur - largeurType }, EstTagConnu, etiquette + SuffixeTags);
         return Construire(numero, texteType, pastilles.Textes, pastilles.TexteBlancPresent);
     }
 
@@ -158,7 +163,8 @@ internal static class LecteurCompetences
     internal static CompetenceLue Construire(int numero, string texteType, IEnumerable<string> pastilles, bool pastillesPresentes = true)
     {
         var type = Referentiel.Compacter(texteType);
-        var tags = RetenirTags(pastilles);
+        var lues = pastilles.ToList();
+        var tags = RetenirTags(lues);
         var alertes = new List<string>();
         if (type.Length == 0)
         {
@@ -168,7 +174,23 @@ internal static class LecteurCompetences
         {
             alertes.Add($"Compétence {numero} : aucun tag lu");
         }
+        else
+        {
+            if (lues.Any(p => Referentiel.NormaliserTag(p).Length == 0))
+            {
+                alertes.Add($"Compétence {numero} : pastille illisible");
+            }
+            alertes.AddRange(tags.Where(t => !EstTagConnu(t)).Select(t => $"Compétence {numero} : tag inconnu « {t} »"));
+        }
         return new CompetenceLue(numero, type, tags, alertes);
+    }
+
+    internal static bool EstTagConnu(string texte) => TagsConnus.Contains(Referentiel.NormaliserTag(CorrigerTag(texte)));
+
+    private static string CorrigerTag(string pastille)
+    {
+        var tag = Regex.Replace(Referentiel.Compacter(pastille), ZeroEntreLettres, LettreO);
+        return Regex.Replace(tag, VariantesZoneEffet, TagZoneEffet);
     }
 
     // Une pastille = un tag. Un texte sans lettre ni chiffre est du bruit d'OCR, un doublon est ignoré.
@@ -178,8 +200,7 @@ internal static class LecteurCompetences
         var dejaVus = new HashSet<string>();
         foreach (var pastille in pastilles)
         {
-            var tag = Regex.Replace(Referentiel.Compacter(pastille), ZeroEntreLettres, LettreO);
-            tag = Regex.Replace(tag, VariantesZoneEffet, TagZoneEffet);
+            var tag = CorrigerTag(pastille);
             var norme = Referentiel.NormaliserTag(tag);
             if (norme.Length > 0 && dejaVus.Add(norme))
             {

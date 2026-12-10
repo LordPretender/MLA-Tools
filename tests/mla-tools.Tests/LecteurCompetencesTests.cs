@@ -57,26 +57,74 @@ public class LecteurCompetencesTests
         Assert.Equal(0, LecteurCompetences.DecalageVertical(image, ZonePopup));
     }
 
-    private const double HauteurMot = 60;
+    private const int HautTexte = 20;
+    private const int HauteurTexte = 22;
+    private static readonly Zone ZoneTags = new(0, 0, 600, 60);
 
-    private static MotLu Mot(string texte, double gauche, double largeur) => new(texte, gauche, largeur, HauteurMot);
-
-    [Fact]
-    public void RegrouperMots_MotCoupeParLOcr_UneSeulePastille()
+    // Des rectangles blancs tiennent lieu de lettres : seule la répartition des pixels blancs compte.
+    private static Bitmap ImagePastilles(params (int X, int Largeur)[] lettres)
     {
-        Assert.Equal(["Contrôler", "AO E"], Ocr.RegrouperMots([Mot("Contrôler", 0, 320), Mot("AO", 490, 100), Mot("E", 608, 40)]));
+        var image = new Bitmap(ZoneTags.Largeur, ZoneTags.Hauteur);
+        using var g = Graphics.FromImage(image);
+        g.Clear(Color.Navy);
+        foreach (var (x, largeur) in lettres)
+        {
+            g.FillRectangle(Brushes.White, x, HautTexte, largeur, HauteurTexte);
+        }
+        return image;
     }
 
     [Fact]
-    public void RegrouperMots_PastillesEspacees_RestentDistinctesDeGaucheADroite()
+    public void DecouperPastilles_LettresProches_UneSeulePastille()
     {
-        Assert.Equal(["Contrôler", "Dégâts"], Ocr.RegrouperMots([Mot("Dégâts", 430, 280), Mot("Contrôler", 0, 320)]));
+        using var image = ImagePastilles((100, 30), (136, 20), (170, 30));
+
+        var pastille = Assert.Single(Ocr.DecouperPastilles(image, ZoneTags));
+
+        Assert.Equal(ZoneTags with { X = 89, Largeur = 122 }, pastille);
     }
 
     [Fact]
-    public void RegrouperMots_AucunMot_ListeVide()
+    public void DecouperPastilles_TextesEspaces_UnePastilleParTexteDeGaucheADroite()
     {
-        Assert.Empty(Ocr.RegrouperMots([]));
+        using var image = ImagePastilles((100, 100), (232, 100), (364, 50));
+
+        Assert.Equal([89, 221, 353], Ocr.DecouperPastilles(image, ZoneTags).Select(z => z.X));
+    }
+
+    [Fact]
+    public void DecouperPastilles_SansTexteBlanc_ListeVide()
+    {
+        using var image = ImagePastilles();
+
+        Assert.Empty(Ocr.DecouperPastilles(image, ZoneTags));
+    }
+
+    [Theory]
+    [InlineData("AO E", true)]
+    [InlineData("Se Déplacer", true)]
+    [InlineData("Nou", false)]
+    [InlineData("", false)]
+    public void EstTagConnu_SelonLeTexteLu(string texte, bool attendu)
+    {
+        Assert.Equal(attendu, LecteurCompetences.EstTagConnu(texte));
+    }
+
+    [Fact]
+    public void Construire_TagInconnu_GardeLeTagEtAlerte()
+    {
+        var competence = LecteurCompetences.Construire(NumeroCompetence, "Ulti", ["Nou"]);
+
+        Assert.Equal(["Nou"], competence.Tags);
+        Assert.Equal([$"Compétence {NumeroCompetence} : tag inconnu « Nou »"], competence.Alertes);
+    }
+
+    [Fact]
+    public void Construire_UnePastilleVideParmiDAutres_Alerte()
+    {
+        var competence = LecteurCompetences.Construire(NumeroCompetence, "Ulti", ["", "AoE"]);
+
+        Assert.Equal([$"Compétence {NumeroCompetence} : pastille illisible"], competence.Alertes);
     }
 
     [Fact]
