@@ -24,4 +24,12 @@ internal class FormDialogue : FormBase
         CancelButton = annuler;
         return OutilsDialogue.BarreBoutons(annuler, ok);
     }
+
+    protected FlowLayoutPanel ConstruireBoutonFermer()
+    {
+        var fermer = new Button { Text = "Fermer", AutoSize = true, DialogResult = DialogResult.OK };
+        AcceptButton = fermer;
+        CancelButton = fermer;
+        return OutilsDialogue.BarreBoutons(fermer);
+    }
 }

@@ -122,12 +122,4 @@ internal sealed class FormRolesClasses : FormDialogue
             _chargement = false;
         }
     }
-
-    private FlowLayoutPanel ConstruireBoutonFermer()
-    {
-        var fermer = new Button { Text = "Fermer", AutoSize = true, DialogResult = DialogResult.OK };
-        AcceptButton = fermer;
-        CancelButton = fermer;
-        return OutilsDialogue.BarreBoutons(fermer);
-    }
 }

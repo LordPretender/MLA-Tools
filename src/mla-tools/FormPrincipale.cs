@@ -21,6 +21,7 @@ internal sealed class FormPrincipale : FormBase
     private const string PreparationCompetences = "Dans le jeu, affichez la fiche « Info » d'un héros, onglet Compétence actif, sans popup ouverte : l'onglet et les 4 icônes de compétence doivent être bien visibles.";
     private const string PreparationPopup = "Dans le jeu, affichez la fiche « Info » d'un héros, onglet Compétence actif, puis ouvrez la popup d'une compétence qui affiche au moins 2 tags.";
     private const string MessageChoisirFenetre = "Choisissez d'abord la fenêtre du jeu.";
+    private const string MessageAucunTag = "Aucun tag de compétence n'est recensé : lisez des héros avec la case « Lire aussi les compétences » cochée, puis enregistrez-les.";
     private const string EtatFait = "fait";
     private const string EtatAFaire = "à faire";
     private const int NombreHerosParDefaut = 50;
@@ -39,7 +40,8 @@ internal sealed class FormPrincipale : FormBase
     private readonly Button _boutonTesterFleche =new() { Text = LibelleTesterFleche, AutoSize = true };
     private readonly Button _boutonLire = new() { Text = "Lire le héros affiché", AutoSize = true };
     private readonly Button _boutonLireTous = new() { Text = "Lire les héros", AutoSize = true };
-    private readonly CheckBox _lireCompetences = new() { Text = "Lire aussi les compétences (recensement des tags)", AutoSize = true };
+    private readonly Button _boutonTagsCompetences = new() { Text = "Tags de compétences recensés", AutoSize = true };
+    private readonly CheckBox _lireCompetences =new() { Text = "Lire aussi les compétences (recensement des tags)", AutoSize = true };
     private readonly NumericUpDown _nombreHeros = new()
     {
         Minimum = 1,
@@ -104,7 +106,7 @@ internal sealed class FormPrincipale : FormBase
         var ligneDelai = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
         ligneDelai.Controls.Add(new Label { Text = "Délai après chaque clic (ms) :", AutoSize = true, Margin = new Padding(3, 8, 3, 0) });
         ligneDelai.Controls.Add(_delaiApresClic);
-        colonne.Controls.Add(OutilsDialogue.Groupe("Lecture", OutilsDialogue.Pile(_boutonLire, ligneLireTous, _lireCompetences, ligneDelai)));
+        colonne.Controls.Add(OutilsDialogue.Groupe("Lecture", OutilsDialogue.Pile(_boutonLire, ligneLireTous, _lireCompetences, _boutonTagsCompetences, ligneDelai)));
         return colonne;
     }
 
@@ -120,6 +122,7 @@ internal sealed class FormPrincipale : FormBase
         _boutonPopup.Click += (_, _) => CalibrerLot(Dispositions.LotPopup, PreparationPopup);
         _boutonLire.Click += OnLireHeros;
         _boutonLireTous.Click += OnLireTous;
+        _boutonTagsCompetences.Click += (_, _) => AfficherTagsCompetences();
         Load += (_, _) =>
         {
             RafraichirFenetres();
@@ -189,6 +192,29 @@ internal sealed class FormPrincipale : FormBase
         {
             AfficherAvertissement($"Réglages de lecture non mémorisés : {ex.Message}");
         }
+    }
+
+    private void AfficherTagsCompetences()
+    {
+        IReadOnlyList<TagRecense> tags;
+        try
+        {
+            tags = BaseSqlite.ListerTagsDistincts(BaseSqlite.CheminParDefaut);
+        }
+        catch (Exception ex) when (EstErreurAttendue(ex))
+        {
+            AfficherAvertissement(ex.Message);
+            return;
+        }
+
+        if (tags.Count == 0)
+        {
+            AfficherAvertissement(MessageAucunTag);
+            return;
+        }
+
+        using var formulaire = new FormTagsCompetences(tags);
+        formulaire.ShowDialog(this);
     }
 
     private void AfficherAvertissement(string message) =>
