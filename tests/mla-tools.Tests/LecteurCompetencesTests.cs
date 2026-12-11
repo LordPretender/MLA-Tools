@@ -103,6 +103,8 @@ public class LecteurCompetencesTests
     [Theory]
     [InlineData("AO E", true)]
     [InlineData("Se Déplacer", true)]
+    [InlineData("Invocation", true)]
+    [InlineData("Métamorphose", true)]
     [InlineData("Nou", false)]
     [InlineData("", false)]
     public void EstTagConnu_SelonLeTexteLu(string texte, bool attendu)

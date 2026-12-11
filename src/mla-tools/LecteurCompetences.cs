@@ -39,7 +39,7 @@ internal static class LecteurCompetences
     // Tags déjà rencontrés dans le jeu, sous leur clé normalisée : une lecture absente de la liste est retentée, puis gardée avec une alerte (le jeu peut en avoir d'autres).
     private static readonly HashSet<string> TagsConnus = new[]
     {
-        "Affaiblissement", TagZoneEffet, "Bouclier", "Buff", "Burst", "Contrôler", "Dégâts", "Se Déplacer", "Soigner",
+        "Affaiblissement", TagZoneEffet, "Bouclier", "Buff", "Burst", "Contrôler", "Dégâts", "Invocation", "Métamorphose", "Se Déplacer", "Soigner",
     }.Select(Referentiel.NormaliserTag).ToHashSet();
 
     // Ouvre chaque popup de compétence, la lit puis la ferme : l'onglet Compétence doit déjà être affiché.
