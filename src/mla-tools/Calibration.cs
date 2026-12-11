@@ -49,7 +49,10 @@ internal static class Dispositions
     public static readonly string[] LotCompetences = [ZoneOngletCompetence, .. ZonesCompetences];
     public static readonly string[] LotPopup = [ZonePopupTags];
 
-    public static readonly string[] ZonesGlobales = [.. LotFleche, .. LotCompetences, .. LotPopup];
+    // L'assistant de calibrage trace la flèche et les compétences sur une seule capture : l'écran de l'onglet Compétence, popup fermée.
+    public static readonly string[] LotFicheCompetences = [.. LotFleche, .. LotCompetences];
+
+    public static readonly string[] ZonesGlobales =[.. LotFleche, .. LotCompetences, .. LotPopup];
 
     // Texte affiché dans la fenêtre de calibrage pour la zone à tracer.
     public static readonly Dictionary<string, string> Consignes = new()
