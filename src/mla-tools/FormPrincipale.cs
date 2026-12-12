@@ -72,9 +72,10 @@ internal sealed class FormPrincipale : FormBase
         Font = _police;
         BackColor = OutilsDialogue.FondFenetre;
         Text = TitreApplication;
-        // Redimensionnable : le plancher est la plus petite taille où les trois blocs tiennent sans défilement horizontal.
+        // Taille fixe : redimensionner ou maximiser n'apporte rien à trois blocs de boutons.
+        FormBorderStyle = FormBorderStyle.FixedSingle;
+        MaximizeBox = false;
         ClientSize = new Size(560, 470);
-        MinimumSize = SizeFromClientSize(new Size(540, 400));
         var menu = ConstruireMenu();
         Controls.Add(ConstruireColonne());
         Controls.Add(menu);
@@ -97,7 +98,7 @@ internal sealed class FormPrincipale : FormBase
 
     private TableLayoutPanel ConstruireColonne()
     {
-        // Une colonne pleine largeur dont chaque ligne suit son contenu : maximisée, les groupes s'étirent sans disperser les boutons.
+        // Une colonne pleine largeur dont chaque ligne suit son contenu, sans disperser les boutons.
         var colonne = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(12), AutoScroll = true };
         colonne.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
