@@ -13,6 +13,14 @@ internal sealed class FormPrincipale : FormBase
     private const string NomEtapeFicheCompetences = "fiche des compétences et flèche suivante";
     private const string NomEtapePopup = "popup d'une compétence";
     private const string LibelleTesterFleche = "Tester la flèche";
+    private const string LibelleOptionsReplie = "Options avancées ▸";
+    private const string LibelleOptionsDeplie = "Options avancées ▾";
+    private const string AideFenetre = "Dans le jeu, affichez la fiche « Info » d'un héros et réduisez la taille des héros (sans cela, les noms sont mal lus), puis choisissez la fenêtre du jeu.";
+    private const string AideCalibrage = "À faire une fois, ou si l'affichage du jeu change : l'assistant vous guide étape par étape.";
+    private const string AideLectureDisponible = "Lisez le héros affiché, ou parcourez la liste avec la flèche suivante.";
+    private const string RaisonCalibrerDisposition = "Calibrez d'abord au moins une disposition.";
+    private const string RaisonCalibrerFleche = "Calibrez d'abord au moins une disposition et la flèche suivante.";
+    private const string RaisonCalibrerCompetences = "Pour lire les compétences, calibrez d'abord les compétences, la flèche et la popup.";
     private const string PreparationCommune = "La fenêtre du jeu doit avoir sa taille d'origine.";
     private const string PreparationSimple = "Dans le jeu, affichez la fiche « Info » d'un héros normal (une seule faction), onglet Héros, puis cliquez sur le bouton de cette fiche qui réduit la taille des héros.";
     private const string PreparationHybride = "Dans le jeu, affichez la fiche « Info » d'un héros hybride (deux factions), onglet Héros, puis cliquez sur le bouton de cette fiche qui réduit la taille des héros.";
@@ -25,17 +33,23 @@ internal sealed class FormPrincipale : FormBase
     private const string EtatAFaire = "à faire";
     private const int NombreHerosParDefaut = 50;
     private const int PasDelaiMs = 100;
+    private const int LargeurTexteAide = 520;
+    private static readonly Color CouleurEtatComplet = Color.FromArgb(16, 124, 16);
+    private static readonly Color CouleurEtatIncomplet = Color.FromArgb(196, 89, 17);
 
+    private bool _rafraichissementEnCours;
     private readonly Font _police;
     private readonly List<(IntPtr Fenetre, string Titre)> _fenetresListees = [];
     private readonly ComboBox _selecteurFenetre = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 340 };
     private readonly Button _boutonRafraichir = new() { Text = "Rafraîchir", AutoSize = true };
-    private readonly Button _boutonCalibrer = new() { AutoSize = true };
-    private readonly Button _boutonTesterFleche =new() { Text = LibelleTesterFleche, AutoSize = true };
+    private readonly Button _boutonCalibrer = new() { Text = LibelleCalibrer + "…", AutoSize = true };
+    private readonly Label _etatCalibrage = new() { AutoSize = true, Margin = new Padding(12, 8, 3, 0) };
+    private readonly Label _aideLecture = new() { AutoSize = true, MaximumSize = new Size(LargeurTexteAide, 0), Margin = new Padding(0, 0, 0, 6) };
     private readonly Button _boutonLire = new() { Text = "Lire le héros affiché", AutoSize = true };
     private readonly Button _boutonLireTous = new() { Text = "Lire les héros", AutoSize = true };
-    private readonly Button _boutonTagsCompetences = new() { Text = "Tags de compétences recensés", AutoSize = true };
-    private readonly CheckBox _lireCompetences =new() { Text = "Lire aussi les compétences (recensement des tags)", AutoSize = true };
+    private readonly LinkLabel _lienOptions = new() { Text = LibelleOptionsReplie, AutoSize = true };
+    private readonly FlowLayoutPanel _panneauOptions = new() { AutoSize = true, WrapContents = false, Margin = new Padding(0), Visible = false };
+    private readonly CheckBox _lireCompetences = new() { Text = "Lire aussi les compétences (recensement des tags)", AutoSize = true, Checked = true };
     private readonly NumericUpDown _nombreHeros = new()
     {
         Minimum = 1,
@@ -58,49 +72,54 @@ internal sealed class FormPrincipale : FormBase
         Font = _police;
         BackColor = OutilsDialogue.FondFenetre;
         Text = TitreApplication;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        ClientSize = new Size(580, 615);
-        MinimumSize = Size;
+        // Redimensionnable : le plancher est la plus petite taille où les trois blocs tiennent sans défilement horizontal.
+        ClientSize = new Size(560, 470);
+        MinimumSize = SizeFromClientSize(new Size(540, 400));
+        var menu = ConstruireMenu();
         Controls.Add(ConstruireColonne());
+        Controls.Add(menu);
+        MainMenuStrip = menu;
         AbonnerEvenements();
     }
 
+    private MenuStrip ConstruireMenu()
+    {
+        var menu = new MenuStrip();
+        var outils = new ToolStripMenuItem("Outils");
+        outils.DropDownItems.Add("Tags de compétences recensés", null, (_, _) => AfficherTagsCompetences());
+        outils.DropDownItems.Add(LibelleTesterFleche, null, (_, _) => TesterFleche());
+        menu.Items.Add(outils);
+        return menu;
+    }
+
+    private static Label Aide(string texte) =>
+        new() { Text = texte, AutoSize = true, MaximumSize = new Size(LargeurTexteAide, 0), Margin = new Padding(0, 0, 0, 6) };
+
     private TableLayoutPanel ConstruireColonne()
     {
-        var consigne = new Label
-        {
-            Text = "1. Dans le jeu, affichez la fiche « Info » d'un héros, puis cliquez sur le bouton de cette fiche "
-                 + "qui réduit la taille des héros (sans cela, les noms sont mal lus).\n"
-                 + "2. Choisissez ci-dessous la fenêtre du jeu.\n"
-                 + "3. Cliquez sur « Calibrer » : l'assistant vous guide étape par étape.",
-            AutoSize = true,
-            MaximumSize = new Size(520, 0),
-            Margin = new Padding(0, 0, 0, 12),
-        };
-
         // Une colonne pleine largeur dont chaque ligne suit son contenu : maximisée, les groupes s'étirent sans disperser les boutons.
         var colonne = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(12), AutoScroll = true };
         colonne.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        colonne.Controls.Add(consigne);
 
-        var ligneFenetre = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        var ligneFenetre = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
         ligneFenetre.Controls.Add(_selecteurFenetre);
         ligneFenetre.Controls.Add(_boutonRafraichir);
-        colonne.Controls.Add(OutilsDialogue.Groupe("Fenêtre du jeu", ligneFenetre));
+        colonne.Controls.Add(OutilsDialogue.Groupe("1. Fenêtre du jeu", OutilsDialogue.Pile(Aide(AideFenetre), ligneFenetre)));
 
-        colonne.Controls.Add(OutilsDialogue.Groupe("Calibrage",
-            OutilsDialogue.Pile(_boutonCalibrer, _boutonTesterFleche)));
+        var ligneCalibrage = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+        ligneCalibrage.Controls.Add(_boutonCalibrer);
+        ligneCalibrage.Controls.Add(_etatCalibrage);
+        colonne.Controls.Add(OutilsDialogue.Groupe("2. Calibrage", OutilsDialogue.Pile(Aide(AideCalibrage), ligneCalibrage)));
 
-        var ligneLireTous = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+        var ligneLireTous = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 6) };
         ligneLireTous.Controls.Add(_boutonLireTous);
         ligneLireTous.Controls.Add(new Label { Text = "Nombre de héros à lire :", AutoSize = true, Margin = new Padding(12, 8, 3, 0) });
         ligneLireTous.Controls.Add(_nombreHeros);
 
-        var ligneDelai = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
-        ligneDelai.Controls.Add(new Label { Text = "Délai après chaque clic (ms) :", AutoSize = true, Margin = new Padding(3, 8, 3, 0) });
-        ligneDelai.Controls.Add(_delaiApresClic);
-        colonne.Controls.Add(OutilsDialogue.Groupe("Lecture", OutilsDialogue.Pile(_boutonLire, ligneLireTous, _lireCompetences, _boutonTagsCompetences, ligneDelai)));
+        _panneauOptions.Controls.Add(new Label { Text = "Délai après chaque clic (ms) :", AutoSize = true, Margin = new Padding(3, 8, 3, 0) });
+        _panneauOptions.Controls.Add(_delaiApresClic);
+        colonne.Controls.Add(OutilsDialogue.Groupe("3. Lecture",
+            OutilsDialogue.Pile(_aideLecture, ligneLireTous, _boutonLire, _lireCompetences, _lienOptions, _panneauOptions)));
         return colonne;
     }
 
@@ -108,15 +127,25 @@ internal sealed class FormPrincipale : FormBase
     {
         _boutonRafraichir.Click += (_, _) => RafraichirFenetres();
         _boutonCalibrer.Click += (_, _) => LancerAssistantCalibrage();
-        _boutonTesterFleche.Click += (_, _) => TesterFleche();
         _boutonLire.Click += OnLireHeros;
         _boutonLireTous.Click += OnLireTous;
-        _boutonTagsCompetences.Click += (_, _) => AfficherTagsCompetences();
+        _selecteurFenetre.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_rafraichissementEnCours)
+            {
+                MettreAJourEtats();
+            }
+        };
+        _lireCompetences.CheckedChanged += (_, _) => MettreAJourEtats();
+        _lienOptions.LinkClicked += (_, _) =>
+        {
+            _panneauOptions.Visible = !_panneauOptions.Visible;
+            _lienOptions.Text = _panneauOptions.Visible ? LibelleOptionsDeplie : LibelleOptionsReplie;
+        };
         Load += (_, _) =>
         {
-            RafraichirFenetres();
-            MettreAJourEtats();
             RestaurerReglagesLecture();
+            RafraichirFenetres();
         };
     }
 
@@ -160,6 +189,10 @@ internal sealed class FormPrincipale : FormBase
 
         Restaurer(_nombreHeros, parametres, BaseSqlite.CleNombreHerosALire);
         Restaurer(_delaiApresClic, parametres, BaseSqlite.CleDelaiApresClic);
+        if (parametres.TryGetValue(BaseSqlite.CleLireCompetences, out var lireCompetences))
+        {
+            _lireCompetences.Checked = lireCompetences == BaseSqlite.MarqueurPresent;
+        }
     }
 
     private static void Restaurer(NumericUpDown champ, Dictionary<string, string> parametres, string cle)
@@ -176,6 +209,7 @@ internal sealed class FormPrincipale : FormBase
         {
             BaseSqlite.EcrireParametre(BaseSqlite.CleNombreHerosALire, _nombreHeros.Value.ToString(CultureInfo.InvariantCulture), BaseSqlite.CheminParDefaut);
             BaseSqlite.EcrireParametre(BaseSqlite.CleDelaiApresClic, _delaiApresClic.Value.ToString(CultureInfo.InvariantCulture), BaseSqlite.CheminParDefaut);
+            BaseSqlite.EcrireParametre(BaseSqlite.CleLireCompetences, _lireCompetences.Checked ? BaseSqlite.MarqueurPresent : BaseSqlite.MarqueurAbsent, BaseSqlite.CheminParDefaut);
         }
         catch (Exception ex) when (EstErreurAttendue(ex))
         {
@@ -218,22 +252,59 @@ internal sealed class FormPrincipale : FormBase
             titreVoulu = memorise.Length > 0 ? memorise : null;
         }
 
-        _fenetresListees.Clear();
-        _selecteurFenetre.Items.Clear();
-        foreach (var fenetre in FenetreCapture.ListerFenetres().Where(f => f.Fenetre != Handle))
+        // Vider puis remplir la liste déclenche SelectedIndexChanged à chaque étape, et chaque mise à jour relit le calibrage sur disque.
+        _rafraichissementEnCours = true;
+        try
         {
-            _fenetresListees.Add(fenetre);
-            _selecteurFenetre.Items.Add(fenetre.Titre);
-        }
+            _fenetresListees.Clear();
+            _selecteurFenetre.Items.Clear();
+            foreach (var fenetre in FenetreCapture.ListerFenetres().Where(f => f.Fenetre != Handle))
+            {
+                _fenetresListees.Add(fenetre);
+                _selecteurFenetre.Items.Add(fenetre.Titre);
+            }
 
-        _selecteurFenetre.SelectedIndex = titreVoulu is null ? -1 : _selecteurFenetre.Items.IndexOf(titreVoulu);
+            _selecteurFenetre.SelectedIndex = titreVoulu is null ? -1 : _selecteurFenetre.Items.IndexOf(titreVoulu);
+        }
+        finally
+        {
+            _rafraichissementEnCours = false;
+        }
+        MettreAJourEtats();
     }
 
     private void MettreAJourEtats()
     {
         var config = LireConfig();
         var etapes = EtapesCalibrage();
-        _boutonCalibrer.Text = $"{LibelleCalibrer} ({etapes.Count(e => e.Fait(config))}/{etapes.Count} {EtatFait})";
+        var faites = etapes.Count(e => e.Fait(config));
+        _etatCalibrage.Text = $"{faites}/{etapes.Count} étapes {EtatFait}";
+        _etatCalibrage.ForeColor = faites == etapes.Count ? CouleurEtatComplet : CouleurEtatIncomplet;
+
+        // Un bouton grisé n'affiche pas d'infobulle : la raison s'écrit dans l'aide du bloc.
+        var raisonLire = RaisonBlocage(config, false);
+        var raisonLireTous = RaisonBlocage(config, true);
+        _boutonLire.Enabled = raisonLire is null;
+        _boutonLireTous.Enabled = raisonLireTous is null;
+        _aideLecture.Text = raisonLire ?? raisonLireTous ?? AideLectureDisponible;
+    }
+
+    // Null quand la lecture est possible ; sinon ce qu'il reste à faire.
+    private string? RaisonBlocage(ConfigZones config, bool parcourir)
+    {
+        if (_selecteurFenetre.SelectedIndex < 0)
+        {
+            return MessageChoisirFenetre;
+        }
+        if (config.Dispositions.Count == 0)
+        {
+            return RaisonCalibrerDisposition;
+        }
+        if (parcourir && !config.Globales.ContainsKey(Dispositions.ZoneFlecheSuivante))
+        {
+            return RaisonCalibrerFleche;
+        }
+        return _lireCompetences.Checked && !Dispositions.ZonesGlobales.All(config.Globales.ContainsKey) ? RaisonCalibrerCompetences : null;
     }
 
     private sealed record EtapeCalibrage(string Nom, string Preparation, Func<ConfigZones, bool> Fait, Func<Bitmap, string, bool> Lancer);
@@ -329,16 +400,16 @@ internal sealed class FormPrincipale : FormBase
     private async void OnLireHeros(object? sender, EventArgs e)
     {
         var config = LireConfig();
-        if (config.Dispositions.Count == 0)
+        if (RaisonBlocage(config, false) is { } raison)
         {
-            AfficherAvertissement("Calibrez d'abord au moins une disposition.");
+            AfficherAvertissement(raison);
             return;
         }
 
         // Les compétences exigent des clics dans le jeu : le scan d'un seul héros (sans clic sur la flèche) les lit.
         if (_lireCompetences.Checked)
         {
-            if (ZonesCompetencesCalibrees(config) && FenetreChoisie() is { } fenetreJeu)
+            if (FenetreChoisie() is { } fenetreJeu)
             {
                 await ScannerEtAfficherAsync(_boutonLire, fenetreJeu, config, 1);
             }
@@ -364,19 +435,19 @@ internal sealed class FormPrincipale : FormBase
         }
         finally
         {
-            _boutonLire.Enabled = true;
+            MettreAJourEtats();
         }
     }
 
     private async void OnLireTous(object? sender, EventArgs e)
     {
         var config = LireConfig();
-        if (config.Dispositions.Count == 0 || !config.Globales.ContainsKey(Dispositions.ZoneFlecheSuivante))
+        if (RaisonBlocage(config, true) is { } raison)
         {
-            AfficherAvertissement("Calibrez d'abord au moins une disposition et la flèche suivante.");
+            AfficherAvertissement(raison);
             return;
         }
-        if (!ZonesCompetencesCalibrees(config) || FenetreChoisie() is not { } fenetre)
+        if (FenetreChoisie() is not { } fenetre)
         {
             return;
         }
@@ -384,23 +455,12 @@ internal sealed class FormPrincipale : FormBase
         await ScannerEtAfficherAsync(_boutonLireTous, fenetre, config, (int)_nombreHeros.Value);
     }
 
-    private bool ZonesCompetencesCalibrees(ConfigZones config)
-    {
-        if (!_lireCompetences.Checked || Dispositions.ZonesGlobales.All(config.Globales.ContainsKey))
-        {
-            return true;
-        }
-
-        AfficherAvertissement($"Pour lire les compétences, calibrez d'abord les compétences, la flèche et la popup (bouton « {LibelleCalibrer} »).");
-        return false;
-    }
-
     private async Task ScannerEtAfficherAsync(Button bouton, IntPtr fenetre, ConfigZones config, int nombre)
     {
         MemoriserReglagesLecture();
         bouton.Enabled = false;
         var (resultat, erreur) = await LancerScanAsync(fenetre, config, nombre, (int)_delaiApresClic.Value, _lireCompetences.Checked);
-        bouton.Enabled = true;
+        MettreAJourEtats();
 
         if (erreur is not null)
         {

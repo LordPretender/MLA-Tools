@@ -136,7 +136,9 @@ internal static class BaseSqlite
     public const string CleCalibrageImporte = "calibrage_importe";
     public const string CleNombreHerosALire = "import_nombre_heros";
     public const string CleDelaiApresClic = "import_delai_apres_clic_ms";
+    public const string CleLireCompetences = "import_lire_competences";
     public const string MarqueurPresent = "1";
+    public const string MarqueurAbsent = "0";
 
     private const string NomFichier = "mla-heros.db";
     private const string TableHeros = "heros";
