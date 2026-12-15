@@ -47,6 +47,9 @@ internal sealed class InfobulleHero : IDisposable
     // Affichage manuel : le ToolTip natif calcule sa position avant que Popup n'en change la taille, et la fiche déborde alors de l'écran.
     private readonly System.Windows.Forms.Timer _delai = new() { Interval = DelaiAffichageMs };
     private Control? _ligneSurvolee;
+    private Control? _fenetreGrille;
+    private Fiche? _ficheGrille;
+    private int _indexLigneGrille;
 
     public InfobulleHero(Font police, Font gras)
     {
@@ -88,7 +91,35 @@ internal sealed class InfobulleHero : IDisposable
         ligne.Disposed += (_, _) => Masquer(ligne);
     }
 
-    private void Masquer(Control ligne)
+    /// <summary>Variante pour une grille : le survol d'une cellule n'est pas un Control ; la fiche de la cellule survolée est gardée en champ et affichée depuis la fenêtre porteuse (voir SurDelai).</summary>
+    public void Associer(DataGridView grille, string colonne, Func<int, (HeroStocke Stocke, string Role, IReadOnlyList<string> Tags)?> fiche)
+    {
+        // CellMouseMove et non CellMouseEnter : après un clic (qui masque la fiche) la souris reste dans la même cellule, et seul un mouvement peut réarmer l'affichage.
+        grille.CellMouseMove += (_, e) =>
+        {
+            if (_ligneSurvolee == grille && _indexLigneGrille == e.RowIndex)
+            {
+                return;
+            }
+            Masquer(grille);
+            if (e.RowIndex < 0 || grille.Columns[e.ColumnIndex].Name != colonne || fiche(e.RowIndex) is not { } donnees)
+            {
+                return;
+            }
+            _ficheGrille = new Fiche(donnees.Stocke, donnees.Role, donnees.Tags);
+            _indexLigneGrille = e.RowIndex;
+            _ligneSurvolee = grille;
+            _delai.Start();
+        };
+        grille.CellMouseLeave += (_, _) => Masquer(grille);
+        grille.CellMouseDown += (_, _) => Masquer(grille);
+        grille.MouseLeave += (_, _) => Masquer(grille);
+        grille.Scroll += (_, _) => Masquer(grille);
+        grille.Disposed += (_, _) => Masquer(grille);
+    }
+
+    /// <summary>Masque l'infobulle si elle est celle de ce contrôle ; à appeler quand ses lignes sont reconstruites.</summary>
+    public void Masquer(Control ligne)
     {
         if (_ligneSurvolee != ligne)
         {
@@ -96,21 +127,30 @@ internal sealed class InfobulleHero : IDisposable
         }
         _delai.Stop();
         _ligneSurvolee = null;
-        _infobulle.Hide(ligne);
+        _infobulle.Hide(_fenetreGrille ?? ligne);
+        _fenetreGrille = null;
     }
 
     private void SurDelai(object? sender, EventArgs e)
     {
         _delai.Stop();
-        if (_ligneSurvolee is not { IsDisposed: false } ligne || ligne.Tag is not Fiche fiche)
+        if (_ligneSurvolee is not { IsDisposed: false } ligne || FicheDe(ligne) is not { } fiche)
         {
             return;
         }
+        // ToolTip.Show sur un DataGridView déclenche Popup mais ne dessine rien : la fiche d'une grille s'affiche depuis la fenêtre qui la contient.
+        var support = ligne is DataGridView ? ligne.FindForm() ?? ligne : ligne;
+        _fenetreGrille = ligne is DataGridView ? support : null;
         var curseur = Control.MousePosition;
         var position = PositionDansEcran(curseur, Taille(fiche), Screen.FromPoint(curseur).WorkingArea);
-        var local = ligne.PointToClient(position);
-        _infobulle.Show(fiche.Stocke.Hero.Nom, ligne, local.X, local.Y);
+        // ToolTip.Show compte depuis le coin de la fenêtre entière (bordure et titre compris), pas depuis sa zone cliente : une fiche mal placée recouvrirait le curseur, ce qui la masque puis la réaffiche en boucle.
+        var origine = support is Form ? support.Location : support.PointToScreen(Point.Empty);
+        _infobulle.Show(fiche.Stocke.Hero.Nom, support, position.X - origine.X, position.Y - origine.Y);
     }
+
+    // Une grille n'a qu'une fiche à la fois, celle de la cellule survolée : elle ne passe pas par Tag, la fenêtre porteuse pouvant servir à autre chose.
+    private Fiche? FicheDe(Control? controle) =>
+        controle is DataGridView || (controle is not null && controle == _fenetreGrille) ? _ficheGrille : controle?.Tag as Fiche;
 
     /// <summary>Coin haut-gauche de la fiche : sous le curseur, ou au-dessus s'il n'y a pas la place en bas, et toujours dans la zone de travail de l'écran.</summary>
     internal static Point PositionDansEcran(Point curseur, Size taille, Rectangle zone)
@@ -141,7 +181,7 @@ internal sealed class InfobulleHero : IDisposable
 
     private void SurPopup(object? sender, PopupEventArgs e)
     {
-        if (e.AssociatedControl?.Tag is Fiche fiche)
+        if (FicheDe(e.AssociatedControl) is { } fiche)
         {
             e.ToolTipSize = Taille(fiche);
         }
@@ -149,7 +189,7 @@ internal sealed class InfobulleHero : IDisposable
 
     private void SurDessin(object? sender, DrawToolTipEventArgs e)
     {
-        if (e.AssociatedControl?.Tag is Fiche fiche)
+        if (FicheDe(e.AssociatedControl) is { } fiche)
         {
             Rendre(e.Graphics, fiche, e.Bounds);
         }

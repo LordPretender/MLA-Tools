@@ -56,6 +56,8 @@ internal sealed class FormEquipes : FormBase
 
     private readonly CartesEquipes _cartes;
 
+    private readonly InfobulleHero _infobulleGrilleHeros;
+
     private readonly PanneauCompositions _panneauCompositions;
 
     private readonly DataGridView _grilleHeros = new()
@@ -183,6 +185,7 @@ internal sealed class FormEquipes : FormBase
     public FormEquipes()
     {
         _gras = new Font(_police, FontStyle.Bold);
+        _infobulleGrilleHeros = new InfobulleHero(_police, _gras);
         _cartes = new CartesEquipes(_police, _gras)
         {
             MenuEquipe = _menuEquipe,
@@ -228,6 +231,7 @@ internal sealed class FormEquipes : FormBase
             _police.Dispose();
             _gras.Dispose();
             _cartes.Dispose();
+            _infobulleGrilleHeros.Dispose();
             _menuHeros.Dispose();
             _menuEquipe.Dispose();
             _menuBoutonComposition.Dispose();
@@ -383,6 +387,7 @@ internal sealed class FormEquipes : FormBase
                 ChangerLienAme(e.RowIndex);
             }
         };
+        _infobulleGrilleHeros.Associer(_grilleHeros, ColNom, FicheInfobulle);
         _grilleHeros.SelectionChanged += (_, _) => MettreAJourMenus();
         _grilleHeros.CellDoubleClick += (_, e) =>
         {
@@ -655,6 +660,7 @@ internal sealed class FormEquipes : FormBase
         var cleTag = Choix(_filtreTag) is { } tag ? Referentiel.NormaliserTag(tag) : null;
 
         _grilleEnRemplissage = true;
+        _infobulleGrilleHeros.Masquer(_grilleHeros);
         _grilleHeros.Rows.Clear();
         var visibles = _heros
             .Select(h => (Stocke: h, Role: _moteur.RoleDe(h.Id)))
@@ -688,6 +694,12 @@ internal sealed class FormEquipes : FormBase
         AfficherSensTri();
         MettreAJourMenus();
     }
+
+    // Mêmes sources que les cartes du Générateur : la fiche est identique des deux côtés.
+    private (HeroStocke Stocke, string Role, IReadOnlyList<string> Tags)? FicheInfobulle(int indexLigne) =>
+        _grilleHeros.Rows[indexLigne].Tag is int id && _parId.TryGetValue(id, out var stocke)
+            ? (stocke, _moteur.RoleDe(id), _tagsParHero.GetValueOrDefault(id, []))
+            : null;
 
     // Même normalisation qu'au stockage : le filtre compare des clés, pas des libellés (« Contrôler » et « controler » sont le même tag).
     private bool PorteTag(int heroId, string cleTag) =>
