@@ -19,6 +19,7 @@ internal sealed class FormEquipes : FormBase
     private const string FlecheCroissant = " ▲";
     private const string FlecheDecroissant = " ▼";
     private const string TitreLienAme = "Lien d'âme";
+    private const string TitreTag = "Tag";
     private const string TousLiensAme = "Tous";
     private const string AvecLienAme = "Avec lien d'âme";
     private const string SansLienAme = "Sans lien d'âme";
@@ -83,6 +84,8 @@ internal sealed class FormEquipes : FormBase
     private readonly ComboBox _filtreFaction = NouveauFiltre();
 
     private readonly ComboBox _filtreLienAme = NouveauFiltre();
+
+    private readonly ComboBox _filtreTag = NouveauFiltre();
 
     private readonly Label _libelleNombreEquipes = new() { Text = "Nombre d'équipes", AutoSize = true, Margin = new Padding(3, 6, 6, 0) };
     private readonly Label _libelleMode = new() { Text = "Mode", AutoSize = true, Margin = new Padding(16, 6, 6, 0) };
@@ -337,7 +340,7 @@ internal sealed class FormEquipes : FormBase
         _recherche.TextChanged += (_, _) => RemplirGrilleHeros();
         _filtreLienAme.Items.AddRange([TousLiensAme, AvecLienAme, SansLienAme]);
         _filtreLienAme.SelectedIndex = 0;
-        foreach (var filtre in new[] { _filtreClasse, _filtreRole, _filtreFaction, _filtreLienAme })
+        foreach (var filtre in new[] { _filtreClasse, _filtreRole, _filtreFaction, _filtreLienAme, _filtreTag })
         {
             filtre.SelectedIndexChanged += (_, _) =>
             {
@@ -354,6 +357,7 @@ internal sealed class FormEquipes : FormBase
         AjouterFiltre(barre, "Rôle", _filtreRole);
         AjouterFiltre(barre, "Faction", _filtreFaction);
         AjouterFiltre(barre, TitreLienAme, _filtreLienAme);
+        AjouterFiltre(barre, TitreTag, _filtreTag);
 
         AbonnerGrilleHeros();
         page.Controls.Add(_grilleHeros);
@@ -648,6 +652,7 @@ internal sealed class FormEquipes : FormBase
         var roleFiltre = Choix(_filtreRole);
         var faction = Choix(_filtreFaction);
         var lienAme = _filtreLienAme.SelectedIndex;
+        var cleTag = Choix(_filtreTag) is { } tag ? Referentiel.NormaliserTag(tag) : null;
 
         _grilleEnRemplissage = true;
         _grilleHeros.Rows.Clear();
@@ -657,7 +662,8 @@ internal sealed class FormEquipes : FormBase
                 && (classe is null || x.Stocke.Hero.Classe == classe)
                 && (roleFiltre is null || x.Role == roleFiltre)
                 && (faction is null || x.Stocke.Hero.Factions.Contains(faction))
-                && (lienAme == 0 || x.Stocke.LienAme == (lienAme == 1)))
+                && (lienAme == 0 || x.Stocke.LienAme == (lienAme == 1))
+                && (cleTag is null || PorteTag(x.Stocke.Id, cleTag)))
             .ToList();
         _affichage.Text = $"{visibles.Count} affiché(s) sur {_heros.Count}";
         foreach (var (stocke, role) in Ordonner(visibles))
@@ -682,6 +688,10 @@ internal sealed class FormEquipes : FormBase
         AfficherSensTri();
         MettreAJourMenus();
     }
+
+    // Même normalisation qu'au stockage : le filtre compare des clés, pas des libellés (« Contrôler » et « controler » sont le même tag).
+    private bool PorteTag(int heroId, string cleTag) =>
+        _tagsParHero.TryGetValue(heroId, out var tags) && tags.Any(t => Referentiel.NormaliserTag(t) == cleTag);
 
     private static string? Choix(ComboBox filtre) => filtre.SelectedIndex > 0 ? (string)filtre.SelectedItem! : null;
 
@@ -1011,6 +1021,7 @@ internal sealed class FormEquipes : FormBase
             ReremplirFiltre(_filtreClasse, _heros.Select(h => h.Hero.Classe));
             ReremplirFiltre(_filtreRole, MoteurEquipes.Roles);
             ReremplirFiltre(_filtreFaction, _heros.SelectMany(h => h.Hero.Factions));
+            ReremplirFiltre(_filtreTag, Referentiel.TagsDistincts(_tagsParHero.Values.SelectMany(t => t)));
         }
         finally
         {
