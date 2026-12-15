@@ -1067,15 +1067,25 @@ internal sealed class FormEquipes : FormBase
         return _heros.Any(h => h.Id != exclureId && Referentiel.Normaliser(h.Hero.Nom) == norme);
     }
 
-    private Hero? Saisir(HeroStocke? existant)
+    private (Hero Hero, IReadOnlyList<string> Tags)? Saisir(HeroStocke? existant)
     {
-        using var formulaire = new FormSaisieHero(existant?.Hero, nom => NomPris(nom, existant?.Id), existant?.DateMaj);
-        return formulaire.ShowDialog(this) == DialogResult.OK ? formulaire.Resultat : null;
+        IReadOnlyList<string> proposes = [];
+        IReadOnlyList<string> tagsHero = [];
+        if (!Proteger(() =>
+        {
+            proposes = BaseSqlite.ListerTagsProposes(_chemin);
+            tagsHero = existant is null ? [] : BaseSqlite.LireTagsManuels(existant.Id, _chemin);
+        }))
+        {
+            return null;
+        }
+        using var formulaire = new FormSaisieHero(existant?.Hero, nom => NomPris(nom, existant?.Id), proposes, tagsHero, existant?.DateMaj);
+        return formulaire.ShowDialog(this) == DialogResult.OK ? (formulaire.Resultat!, formulaire.TagsChoisis) : null;
     }
 
     private void AjouterHero()
     {
-        if (Saisir(null) is { } hero && Proteger(() => BaseSqlite.AjouterHero(hero, _chemin)))
+        if (Saisir(null) is { } saisie && Proteger(() => BaseSqlite.AjouterHero(saisie.Hero, _chemin, saisie.Tags)))
         {
             Recharger();
         }
@@ -1083,7 +1093,7 @@ internal sealed class FormEquipes : FormBase
 
     private void ModifierHero()
     {
-        if (HeroSelectionne() is { } stocke && Saisir(stocke) is { } hero && Proteger(() => BaseSqlite.ModifierHero(stocke.Id, hero, _chemin)))
+        if (HeroSelectionne() is { } stocke && Saisir(stocke) is { } saisie && Proteger(() => BaseSqlite.ModifierHero(stocke.Id, saisie.Hero, _chemin, saisie.Tags)))
         {
             Recharger();
         }

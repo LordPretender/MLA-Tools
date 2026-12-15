@@ -23,7 +23,7 @@ public class BaseSqliteCompetencesTests : IDisposable
     private const int PremiereCompetence = 1;
     private const int DeuxiemeCompetence = 2;
     private const int VersionAvantCompetences = 6;
-    private const int VersionAvecCompetences = 7;
+    private const int VersionCourante = 8;
     private const string SqlRetourVersionAvantCompetences = """
         DROP INDEX ix_competences_tags_tag;
         DROP TABLE competences_tags;
@@ -224,7 +224,7 @@ public class BaseSqliteCompetencesTests : IDisposable
     }
 
     [Fact]
-    public void BaseVersionSix_MonteEnVersionSeptEtGardeSesDonnees()
+    public void BaseVersionSix_MonteALaVersionCouranteEtGardeSesDonnees()
     {
         var hero = AjouterHero(Alpha);
         var composition = BaseSqlite.CreerComposition(Beta, [new Affectation(hero, 0, 0)], 1, _base.Chemin);
@@ -236,6 +236,6 @@ public class BaseSqliteCompetencesTests : IDisposable
         Assert.Equal(Alpha, Assert.Single(heros).Hero.Nom);
         Assert.Single(BaseSqlite.LireComposition(composition, _base.Chemin));
         Assert.Empty(BaseSqlite.LireCompetences(_base.Chemin));
-        Assert.Equal(VersionAvecCompetences, _base.LireVersion());
+        Assert.Equal(VersionCourante, _base.LireVersion());
     }
 }

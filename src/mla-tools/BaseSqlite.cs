@@ -148,7 +148,7 @@ internal static class BaseSqlite
     private const string ColonneDateMaj = "date_maj";
     // Heure locale en texte : la colonne se lit et se trie sans conversion de fuseau.
     private const string FormatDateMaj = "yyyy-MM-dd HH:mm:ss";
-    private const int VersionSchema = 7;
+    private const int VersionSchema = 8;
     // Identifiant qu'aucune composition ne porte : « aucune composition à ignorer » dans la recherche d'un nom pris.
     private const int IdAucun = -1;
 
@@ -205,6 +205,13 @@ internal static class BaseSqlite
             PRIMARY KEY (hero_id, numero, tag),
             FOREIGN KEY (hero_id, numero) REFERENCES competences_recensees(hero_id, numero) ON DELETE CASCADE);
         CREATE INDEX IF NOT EXISTS ix_competences_tags_tag ON competences_tags(tag);
+        CREATE TABLE IF NOT EXISTS heros_tags_manuels (
+            hero_id INTEGER NOT NULL REFERENCES heros(id) ON DELETE CASCADE,
+            tag TEXT NOT NULL,
+            libelle TEXT NOT NULL,
+            rang INTEGER NOT NULL,
+            PRIMARY KEY (hero_id, tag));
+        CREATE INDEX IF NOT EXISTS ix_heros_tags_manuels_tag ON heros_tags_manuels(tag);
         CREATE TABLE IF NOT EXISTS parametres (
             cle TEXT PRIMARY KEY,
             valeur TEXT NOT NULL);
@@ -216,6 +223,14 @@ internal static class BaseSqlite
             largeur INTEGER,
             hauteur INTEGER,
             PRIMARY KEY (portee, nom));
+        """;
+
+    // Les tags recensés passent avant les manuels (source 0) : à clé égale, le libellé lu par l'OCR reste celui affiché.
+    private const string SelectTagsFusionnes = """
+        SELECT hero_id, tag, libelle, source FROM (
+            SELECT hero_id, tag, libelle, 0 AS source FROM competences_tags
+            UNION ALL
+            SELECT hero_id, tag, libelle, 1 AS source FROM heros_tags_manuels)
         """;
 
     private static readonly Dictionary<string, string> RolesParDefaut = new()
@@ -264,20 +279,29 @@ internal static class BaseSqlite
         return new ResultatEnregistrement(ajoutes, misAJour, inchanges);
     }
 
-    public static int AjouterHero(Hero hero, string chemin)
+    // tags null : les tags manuels ne sont pas touchés. Même transaction que le héros : une erreur n'en écrit aucun des deux.
+    public static int AjouterHero(Hero hero, string chemin, IReadOnlyList<string>? tagsManuels = null)
     {
         using var connexion = Ouvrir(chemin);
         using var transaction = connexion.BeginTransaction();
         var id = InsererHero(connexion, transaction, hero);
+        if (tagsManuels is not null)
+        {
+            EcrireTagsManuels(connexion, transaction, id, tagsManuels);
+        }
         transaction.Commit();
         return id;
     }
 
-    public static void ModifierHero(int id, Hero hero, string chemin)
+    public static void ModifierHero(int id, Hero hero, string chemin, IReadOnlyList<string>? tagsManuels = null)
     {
         using var connexion = Ouvrir(chemin);
         using var transaction = connexion.BeginTransaction();
         MettreAJourSiChange(connexion, transaction, id, hero);
+        if (tagsManuels is not null)
+        {
+            EcrireTagsManuels(connexion, transaction, id, tagsManuels);
+        }
         transaction.Commit();
     }
 
@@ -396,23 +420,92 @@ internal static class BaseSqlite
         return resultat;
     }
 
-    // Un héros sans tag recensé est absent du résultat.
+    // Les tags manuels sont à part : un nouveau recensement OCR remplace les tags recensés sans toucher à ceux choisis à la main.
+    // Remplacement complet : la liste de la fenêtre de saisie fait foi. Un tag sans lettre ni chiffre est ignoré, le premier de deux formes voisines l'emporte.
+    public static void EcrireTagsManuels(int heroId, IReadOnlyList<string> tags, string chemin)
+    {
+        using var connexion = Ouvrir(chemin);
+        using var transaction = connexion.BeginTransaction();
+        EcrireTagsManuels(connexion, transaction, heroId, tags);
+        transaction.Commit();
+    }
+
+    private static void EcrireTagsManuels(SqliteConnection connexion, SqliteTransaction transaction, int heroId, IReadOnlyList<string> tags)
+    {
+        Executer(connexion, transaction, "DELETE FROM heros_tags_manuels WHERE hero_id = $hero", ("$hero", heroId));
+        var rang = 0;
+        var dejaVus = new HashSet<string>();
+        foreach (var libelle in tags)
+        {
+            var tag = Referentiel.NormaliserTag(libelle);
+            if (tag.Length == 0 || !dejaVus.Add(tag))
+            {
+                continue;
+            }
+            Executer(connexion, transaction, "INSERT INTO heros_tags_manuels(hero_id, tag, libelle, rang) VALUES($hero, $tag, $libelle, $rang)",
+                ("$hero", heroId), ("$tag", tag), ("$libelle", libelle.Trim()), ("$rang", rang));
+            rang++;
+        }
+    }
+
+    public static IReadOnlyList<string> LireTagsManuels(int heroId, string chemin)
+    {
+        using var connexion = Ouvrir(chemin);
+        using var commande = Creer(connexion, null, "SELECT libelle FROM heros_tags_manuels WHERE hero_id = $hero ORDER BY rang", ("$hero", heroId));
+        using var lecteur = commande.ExecuteReader();
+
+        var resultat = new List<string>();
+        while (lecteur.Read())
+        {
+            resultat.Add(lecteur.GetString(0));
+        }
+        return resultat;
+    }
+
+    // Tags offerts à la saisie : recensés et manuels de tous les héros, un libellé par tag, triés par tag normalisé.
+    public static IReadOnlyList<string> ListerTagsProposes(string chemin)
+    {
+        using var connexion = Ouvrir(chemin);
+        using var commande = Creer(connexion, null, $"{SelectTagsFusionnes} ORDER BY tag, source, libelle");
+        using var lecteur = commande.ExecuteReader();
+
+        var resultat = new List<string>();
+        string? precedent = null;
+        while (lecteur.Read())
+        {
+            var tag = lecteur.GetString(1);
+            if (tag != precedent)
+            {
+                resultat.Add(lecteur.GetString(2));
+                precedent = tag;
+            }
+        }
+        return resultat;
+    }
+
+    // Un héros sans tag, recensé ou manuel, est absent du résultat.
     public static IReadOnlyDictionary<int, IReadOnlyList<string>> TagsParHero(string chemin)
     {
         using var connexion = Ouvrir(chemin);
-        using var commande = Creer(connexion, null, "SELECT hero_id, MIN(libelle) FROM competences_tags GROUP BY hero_id, tag ORDER BY hero_id, tag");
+        using var commande = Creer(connexion, null, $"{SelectTagsFusionnes} ORDER BY hero_id, tag, source, libelle");
         using var lecteur = commande.ExecuteReader();
 
         var resultat = new Dictionary<int, List<string>>();
+        var precedent = (HeroId: -1, Tag: string.Empty);
         while (lecteur.Read())
         {
-            var heroId = lecteur.GetInt32(0);
-            if (!resultat.TryGetValue(heroId, out var tags))
+            var courant = (HeroId: lecteur.GetInt32(0), Tag: lecteur.GetString(1));
+            if (courant == precedent)
+            {
+                continue;
+            }
+            precedent = courant;
+            if (!resultat.TryGetValue(courant.HeroId, out var tags))
             {
                 tags = [];
-                resultat[heroId] = tags;
+                resultat[courant.HeroId] = tags;
             }
-            tags.Add(lecteur.GetString(1));
+            tags.Add(lecteur.GetString(2));
         }
         return resultat.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.Value);
     }
@@ -421,7 +514,7 @@ internal static class BaseSqlite
     public static IReadOnlyList<int> HerosAyantTag(string tag, string chemin)
     {
         using var connexion = Ouvrir(chemin);
-        using var commande = Creer(connexion, null, "SELECT DISTINCT hero_id FROM competences_tags WHERE tag = $tag ORDER BY hero_id", ("$tag", Referentiel.NormaliserTag(tag)));
+        using var commande = Creer(connexion, null, $"SELECT DISTINCT hero_id FROM ({SelectTagsFusionnes}) WHERE tag = $tag ORDER BY hero_id", ("$tag", Referentiel.NormaliserTag(tag)));
         using var lecteur = commande.ExecuteReader();
 
         var resultat = new List<int>();
