@@ -41,6 +41,9 @@ internal sealed class CartesEquipes(Font police, Font gras) : IDisposable
 
     public IReadOnlyDictionary<int, HeroStocke> Heros { get; set; } = new Dictionary<int, HeroStocke>();
 
+    /// <summary>Tags de compétences distincts par héros, affichés dans l'infobulle ; un héros absent n'a aucun tag recensé.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<string>> TagsParHero { get; set; } = new Dictionary<int, IReadOnlyList<string>>();
+
     public int? Selection { get; set; }
 
     /// <summary>Menu contextuel des lignes d'une équipe (pas de la réserve).</summary>
@@ -212,7 +215,7 @@ internal sealed class CartesEquipes(Font police, Font gras) : IDisposable
             {
                 ContextMenuStrip = menu,
             };
-            _infobulle.Associer(ligne, Heros[id], role);
+            _infobulle.Associer(ligne, Heros[id], role, TagsParHero.GetValueOrDefault(id, []));
             if (SurClic is not null)
             {
                 ligne.MouseClick += (_, e) =>

@@ -396,6 +396,27 @@ internal static class BaseSqlite
         return resultat;
     }
 
+    // Un héros sans tag recensé est absent du résultat.
+    public static IReadOnlyDictionary<int, IReadOnlyList<string>> TagsParHero(string chemin)
+    {
+        using var connexion = Ouvrir(chemin);
+        using var commande = Creer(connexion, null, "SELECT hero_id, MIN(libelle) FROM competences_tags GROUP BY hero_id, tag ORDER BY hero_id, tag");
+        using var lecteur = commande.ExecuteReader();
+
+        var resultat = new Dictionary<int, List<string>>();
+        while (lecteur.Read())
+        {
+            var heroId = lecteur.GetInt32(0);
+            if (!resultat.TryGetValue(heroId, out var tags))
+            {
+                tags = [];
+                resultat[heroId] = tags;
+            }
+            tags.Add(lecteur.GetString(1));
+        }
+        return resultat.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.Value);
+    }
+
     // Le tag demandé se normalise comme au stockage : « Contrôler » et « controler » désignent le même tag.
     public static IReadOnlyList<int> HerosAyantTag(string tag, string chemin)
     {

@@ -139,6 +139,7 @@ internal sealed class FormEquipes : FormBase
 
     private List<HeroStocke> _heros = [];
     private Dictionary<int, HeroStocke> _parId = [];
+    private IReadOnlyDictionary<int, IReadOnlyList<string>> _tagsParHero = new Dictionary<int, IReadOnlyList<string>>();
     private Dictionary<string, string> _roles = [];
     private MoteurEquipes _moteur = new([], new Dictionary<string, string>());
     private PoidsEquipes _poids = PoidsEquipes.ParDefaut;
@@ -264,7 +265,7 @@ internal sealed class FormEquipes : FormBase
         {
             if (onglets.SelectedTab == page)
             {
-                _panneauCompositions.Recharger(_moteur, _parId, (int)_nombreEquipes.Value);
+                _panneauCompositions.Recharger(_moteur, _parId, _tagsParHero, (int)_nombreEquipes.Value);
             }
         };
     }
@@ -536,6 +537,7 @@ internal sealed class FormEquipes : FormBase
     {
         _heros = [.. BaseSqlite.ListerHeros(_chemin)];
         _parId = _heros.ToDictionary(h => h.Id);
+        _tagsParHero = BaseSqlite.TagsParHero(_chemin);
         _roles = BaseSqlite.LireRoles(_chemin);
         var parametres = BaseSqlite.LireParametres(_chemin);
         AppliquerParametres(parametres);
@@ -1334,6 +1336,7 @@ internal sealed class FormEquipes : FormBase
         RafraichirSynthese();
         _cartes.Moteur = _moteur;
         _cartes.Heros = _parId;
+        _cartes.TagsParHero = _tagsParHero;
         _cartes.Selection = _selection;
         // Cartes vides purement visuelles : elles donnent accès aux réglages des équipes demandées mais pas encore composées.
         var affichees = _equipes.Count >= (int)_nombreEquipes.Value

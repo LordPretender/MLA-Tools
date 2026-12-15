@@ -54,6 +54,14 @@ internal static class Referentiel
     // Clé d'un tag de compétence : l'OCR sépare parfois un mot court (« Ao E »), les espaces n'ont donc aucun sens dans la clé ; le libellé lu garde les siens.
     public static string NormaliserTag(string texte) => Normaliser(texte).Replace(" ", string.Empty);
 
+    // Un tag lu plusieurs fois (même compétence, ou compétences différentes) n'est affiché qu'une fois, sous sa première forme lue, trié par clé.
+    public static IReadOnlyList<string> TagsDistincts(IEnumerable<string> tags) =>
+        [.. tags.Select(t => (Cle: NormaliserTag(t), Libelle: t.Trim()))
+            .Where(t => t.Cle.Length > 0)
+            .GroupBy(t => t.Cle)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => g.First().Libelle)];
+
     // Deux fiches forment un même héros en combat quand l'une porte le nom de l'autre précédé d'un qualificatif (« Singularity Lunox » et « Lunox »).
     // La famille est l'identifiant du nom le plus court du groupe ; un nom vide ne rejoint aucun groupe.
     public static Dictionary<int, int> Familles(IEnumerable<(int Id, string Nom)> heros)

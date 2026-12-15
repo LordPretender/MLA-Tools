@@ -53,6 +53,28 @@ public class BaseSqliteCompetencesTests : IDisposable
     }
 
     [Fact]
+    public void TagsParHero_TagsDeCompetencesDifferentes_RestitueLesDistinctsTriesEtOmetLesHerosSansTag()
+    {
+        var alpha = AjouterHero(Alpha);
+        AjouterHero(Beta);
+        BaseSqlite.EnregistrerCompetence(alpha, PremiereCompetence, TypeCompetence, [TagZone, TagControler], _base.Chemin);
+        BaseSqlite.EnregistrerCompetence(alpha, DeuxiemeCompetence, TypeUlti, [TagZone, TagSoigner], _base.Chemin);
+
+        var tags = BaseSqlite.TagsParHero(_base.Chemin);
+
+        Assert.Equal([TagZone, TagControler, TagSoigner], tags[alpha]);
+        Assert.Single(tags);
+    }
+
+    [Fact]
+    public void TagsDistincts_DoublonsEtFormesVoisines_GardeLaPremiereFormeEtTrieParCle()
+    {
+        var tags = Referentiel.TagsDistincts([TagSoigner, TagZoneSepare, TagControler, TagZone, TagControlerMajuscules]);
+
+        Assert.Equal([TagZoneSepare, TagControler, TagSoigner], tags);
+    }
+
+    [Fact]
     public void EnregistrerCompetence_SansTag_RestitueUneListeVide()
     {
         var hero = AjouterHero(Alpha);

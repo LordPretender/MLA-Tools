@@ -90,10 +90,11 @@ internal sealed class PanneauCompositions : UserControl
 
     /// <summary>Relit la liste en base ; garde la composition choisie si elle existe encore.</summary>
     /// <param name="nombreEquipesDefaut">Nombre d'équipes proposé à la création d'une composition.</param>
-    public void Recharger(MoteurEquipes moteur, IReadOnlyDictionary<int, HeroStocke> heros, int nombreEquipesDefaut)
+    public void Recharger(MoteurEquipes moteur, IReadOnlyDictionary<int, HeroStocke> heros, IReadOnlyDictionary<int, IReadOnlyList<string>> tagsParHero, int nombreEquipesDefaut)
     {
         _cartes.Moteur = moteur;
         _cartes.Heros = heros;
+        _cartes.TagsParHero = tagsParHero;
         _heros = heros;
         _nombreEquipesDefaut = nombreEquipesDefaut;
 
@@ -184,7 +185,7 @@ internal sealed class PanneauCompositions : UserControl
         _colonnes = _cartes.Afficher(_zoneCartes, _zoneReserve, _equipes, _reserve, MessageVide);
     }
 
-    private void Relire() => Recharger(_cartes.Moteur, _heros, _nombreEquipesDefaut);
+    private void Relire() => Recharger(_cartes.Moteur, _heros, _cartes.TagsParHero, _nombreEquipesDefaut);
 
     private void Creer()
     {

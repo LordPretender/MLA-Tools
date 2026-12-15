@@ -11,6 +11,8 @@ internal sealed class InfobulleHero : IDisposable
     private const string SuffixeLienAme = " (+ lien d'âme)";
     private const string LibelleLienAme = "Lien d'âme";
     private const string LibelleMiseAJour = "Mis à jour : ";
+    private const string LibelleCompetences = "COMPÉTENCES";
+    private const string LibelleNonRecensees = "Non recensées";
 
     // Dimensions de référence pour une police de 15 px de haut ; E() les adapte à la police réelle (DPI).
     private const int HauteurPoliceReference = 15;
@@ -59,7 +61,7 @@ internal sealed class InfobulleHero : IDisposable
 
     internal readonly record struct FactionAffichee(string Nom, bool ViaLienAme);
 
-    private sealed record Fiche(HeroStocke Stocke, string Role);
+    private sealed record Fiche(HeroStocke Stocke, string Role, IReadOnlyList<string> Tags);
 
     private readonly record struct Puce(string Texte, Font Police, Color CouleurTexte, Color? Fond);
 
@@ -73,9 +75,9 @@ internal sealed class InfobulleHero : IDisposable
     }
 
     /// <summary>Associe l'infobulle d'un héros à sa ligne ; le texte du ToolTip n'est qu'un repli, le dessin lit la fiche portée par la ligne.</summary>
-    public void Associer(Control ligne, HeroStocke stocke, string role)
+    public void Associer(Control ligne, HeroStocke stocke, string role, IReadOnlyList<string> tags)
     {
-        ligne.Tag = new Fiche(stocke, role);
+        ligne.Tag = new Fiche(stocke, role, tags);
         ligne.MouseEnter += (_, _) =>
         {
             _ligneSurvolee = ligne;
@@ -192,6 +194,12 @@ internal sealed class InfobulleHero : IDisposable
             y = Ligne(g, LibelleFactions, _petite, Color.Gray, gauche, y, largeur) + E(EspaceLignes);
             y = Flux(g, [.. factions.Select(PuceDeFaction)], gauche, droite, y);
         }
+
+        y = Separateur(g, zone, y);
+        y = Ligne(g, LibelleCompetences, _petite, Color.Gray, gauche, y, largeur) + E(EspaceLignes);
+        y = fiche.Tags.Count > 0
+            ? Flux(g, [.. fiche.Tags.Select(t => new Puce(t, _police, Color.DimGray, CartesEquipes.FondNeutre))], gauche, droite, y)
+            : Ligne(g, LibelleNonRecensees, _italique, Color.DimGray, gauche, y, largeur);
 
         y = Separateur(g, zone, y);
         y = Ligne(g, LibelleMiseAJour + OutilsDialogue.LibelleDate(fiche.Stocke.DateMaj), _petite, Color.Gray, gauche, y, largeur);

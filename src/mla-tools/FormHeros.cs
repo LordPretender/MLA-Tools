@@ -7,6 +7,7 @@ internal sealed class FormHeros : FormBase
 {
     private const string SeparateurSaisie = ",";
     private const string SeparateurFactions = SeparateurSaisie + " ";
+    private const string SeparateurTags = SeparateurSaisie + " ";
     private const string SeparateurAlertes = " ; ";
     private const string ColOrdre = "Ordre";
     private const string ColNom = "Nom";
@@ -14,6 +15,7 @@ internal sealed class FormHeros : FormBase
     private const string ColFactions = "Factions";
     private const string ColClasse = "Classe";
     private const string ColEquipement = "Equipement";
+    private const string ColCompetences = "Competences";
     private const string ColARevoir = "ARevoir";
     private const string ColEtat = "Etat";
     private const string LibelleAjout = "Ajout";
@@ -208,6 +210,7 @@ internal sealed class FormHeros : FormBase
         _grille.Columns.Add(Liste(ColClasse, "Classe", Referentiel.Classes));
         _grille.Columns.Add(Liste(ColEquipement, "Équipement", Referentiel.Equipements));
         _grille.Columns.Add(new DataGridViewTextBoxColumn { Name = ColEtat, HeaderText = "État", ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells });
+        _grille.Columns.Add(new DataGridViewTextBoxColumn { Name = ColCompetences, HeaderText = "Tags des compétences", ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells });
         // Dernière colonne : elle absorbe la largeur excédentaire quand la fenêtre est maximisée.
         _grille.Columns.Add(new DataGridViewTextBoxColumn { Name = ColARevoir, HeaderText = "À revoir", ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill });
     }
@@ -267,6 +270,7 @@ internal sealed class FormHeros : FormBase
         ligne.Cells[ColFactions].Value = string.Join(SeparateurFactions, hero.Factions);
         ligne.Cells[ColARevoir].Value = string.Join(SeparateurAlertes, hero.Alertes);
         ligne.Tag = hero.Competences;
+        ligne.Cells[ColCompetences].Value = string.Join(SeparateurTags, Referentiel.TagsDistincts((hero.Competences ?? []).SelectMany(c => c.Tags)));
 
         // Une cellule de liste refuse toute valeur absente de sa source : une lecture ratée reste vide.
         if (hero.Etoiles is { } etoiles)
