@@ -5,12 +5,20 @@ namespace MlaTools;
 /// <summary>Formulaire d'ajout ou de modification d'un héros ; le nom est vérifié par l'appelant, seul à connaître la base.</summary>
 internal sealed class FormSaisieHero : FormDialogue
 {
-    // La ligne « Dernière mise à jour » de la modification ajoute environ 30 px.
-    private const int HauteurAjout = 470;
-    private const int HauteurModification = 500;
-    private const int LargeurListeTags = 290;
-    private const int HauteurListeTags = 90;
-    private const int LargeurSaisieTag = 190;
+    private const int LargeurFenetre = 640;
+    // La modification ajoute le bloc des compétences scannées et la ligne « Dernière mise à jour ».
+    private const int HauteurAjout = 510;
+    private const int HauteurModification = 660;
+    private const int ColonnesTags = 3;
+    private const int LargeurCaseTag = 144;
+    // Réserve pour les bordures et la barre de défilement : sans elle, la troisième colonne passe à la ligne dès que la liste défile.
+    private const int LargeurListeTags = ColonnesTags * (LargeurCaseTag + 6) + 22;
+    private const int HauteurListeTags = 140;
+    private const int LargeurSaisieTag = 300;
+    private const int LargeurTagsCompetence = 320;
+    private const string LibelleAucunTag = "(aucun tag)";
+    private const string LibelleTypeInconnu = "type non lu";
+    private const string LibelleJamaisScanne = "Aucune compétence scannée pour ce héros.";
     private const string MessageTagInvalide = "Le tag doit contenir au moins une lettre ou un chiffre.";
     private const string LibelleAjouterTag = "Ajouter";
 
@@ -28,8 +36,6 @@ internal sealed class FormSaisieHero : FormDialogue
     {
         Size = new Size(LargeurListeTags, HauteurListeTags),
         AutoScroll = true,
-        FlowDirection = FlowDirection.TopDown,
-        WrapContents = false,
         BorderStyle = BorderStyle.FixedSingle,
     };
 
@@ -41,12 +47,16 @@ internal sealed class FormSaisieHero : FormDialogue
 
     private readonly DateTime? _dateMaj;
 
+    private readonly IReadOnlyList<CompetenceRecensee> _competences;
+
     /// <param name="dateMaj">Affichée en lecture seule en modification ; sans objet à l'ajout.</param>
     /// <param name="tagsProposes">Tags déjà connus de la base (recensés et manuels), offerts en cases à cocher.</param>
     /// <param name="tagsHero">Tags manuels actuels du héros modifié, précochés.</param>
-    public FormSaisieHero(Hero? hero, Predicate<string> nomPris, IReadOnlyList<string> tagsProposes, IReadOnlyList<string> tagsHero, DateTime? dateMaj = null)
-        : base(hero is null ? "Ajouter un héros" : "Modifier un héros", new Size(420, hero is null ? HauteurAjout : HauteurModification))
+    /// <param name="competences">Compétences scannées du héros modifié, affichées en lecture seule.</param>
+    public FormSaisieHero(Hero? hero, Predicate<string> nomPris, IReadOnlyList<string> tagsProposes, IReadOnlyList<string> tagsHero, IReadOnlyList<CompetenceRecensee> competences, DateTime? dateMaj = null)
+        : base(hero is null ? "Ajouter un héros" : "Modifier un héros", new Size(LargeurFenetre, hero is null ? HauteurAjout : HauteurModification))
     {
+        _competences = competences;
         _nomPris = nomPris;
         _modification = hero is not null;
         _dateMaj = dateMaj;
@@ -87,7 +97,7 @@ internal sealed class FormSaisieHero : FormDialogue
             existante.Checked |= coche;
             return;
         }
-        _listeTags.Controls.Add(new CheckBox { Text = libelle.Trim(), AutoSize = true, Checked = coche });
+        _listeTags.Controls.Add(new CheckBox { Text = libelle.Trim(), Width = LargeurCaseTag, AutoEllipsis = true, Checked = coche });
     }
 
     private void AjouterTagSaisi()
@@ -123,7 +133,8 @@ internal sealed class FormSaisieHero : FormDialogue
     private TableLayoutPanel ConstruireChamps()
     {
         var table = OutilsDialogue.TableChamps(10);
-
+        // Le bloc des compétences grandit avec les tags lus et l'échelle d'affichage : sans défilement, les dernières lignes passent sous les boutons.
+        table.AutoScroll = true;
 
         var cases = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         cases.Controls.AddRange([.. _factions]);
@@ -138,13 +149,38 @@ internal sealed class FormSaisieHero : FormDialogue
         ajouter.Click += (_, _) => AjouterTagSaisi();
         var saisie = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
         saisie.Controls.AddRange([_nouveauTag, ajouter]);
-        OutilsDialogue.AjouterLigne(table, "Tags", OutilsDialogue.Pile(_listeTags, saisie));
+        if (_modification)
+        {
+            OutilsDialogue.AjouterLigne(table, "Compétences", ConstruireCompetences());
+        }
+        OutilsDialogue.AjouterLigne(table, "Tags ajoutés\nà la main", OutilsDialogue.Pile(_listeTags, saisie));
         if (_modification)
         {
             OutilsDialogue.AjouterLigne(table, "Dernière mise à jour",
                 new Label { Text = OutilsDialogue.LibelleDate(_dateMaj), AutoSize = true, Margin = new Padding(3, 6, 3, 3) });
         }
         return table;
+    }
+
+    private Control ConstruireCompetences()
+    {
+        if (_competences.Count == 0)
+        {
+            return new Label { Text = LibelleJamaisScanne, AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 6, 3, 9) };
+        }
+
+        var grille = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 3, 0, 9) };
+        foreach (var competence in _competences)
+        {
+            var type = string.IsNullOrWhiteSpace(competence.Type) ? LibelleTypeInconnu : competence.Type;
+            var tags = competence.Tags.Count == 0 ? LibelleAucunTag : string.Join(CartesEquipes.SeparateurInfos, competence.Tags);
+            grille.Controls.Add(new Label { Text = $"{competence.Numero}. {type}", AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 3, 12, 3) });
+            grille.Controls.Add(new Label { Text = tags, AutoSize = true, MaximumSize = new Size(LargeurTagsCompetence, 0), UseMnemonic = false, Margin = new Padding(3) });
+        }
+        var date = new Label { Text = $"Scan du {OutilsDialogue.LibelleDate(_competences.Max(c => c.DateLecture))}", AutoSize = true, ForeColor = Color.DimGray };
+        grille.Controls.Add(date);
+        grille.SetColumnSpan(date, 2);
+        return grille;
     }
 
     private void Valider()

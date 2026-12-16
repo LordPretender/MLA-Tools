@@ -1071,15 +1071,17 @@ internal sealed class FormEquipes : FormBase
     {
         IReadOnlyList<string> proposes = [];
         IReadOnlyList<string> tagsHero = [];
+        IReadOnlyList<CompetenceRecensee> competences = [];
         if (!Proteger(() =>
         {
+            competences = existant is null ? [] : [.. BaseSqlite.LireCompetences(_chemin).Where(c => c.HeroId == existant.Id)];
             proposes = BaseSqlite.ListerTagsProposes(_chemin);
             tagsHero = existant is null ? [] : BaseSqlite.LireTagsManuels(existant.Id, _chemin);
         }))
         {
             return null;
         }
-        using var formulaire = new FormSaisieHero(existant?.Hero, nom => NomPris(nom, existant?.Id), proposes, tagsHero, existant?.DateMaj);
+        using var formulaire = new FormSaisieHero(existant?.Hero, nom => NomPris(nom, existant?.Id), proposes, tagsHero, competences, existant?.DateMaj);
         return formulaire.ShowDialog(this) == DialogResult.OK ? (formulaire.Resultat!, formulaire.TagsChoisis) : null;
     }
 
