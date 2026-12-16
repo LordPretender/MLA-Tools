@@ -221,6 +221,23 @@ public class BaseSqliteCompositionsTests : IDisposable
     }
 
     [Fact]
+    public void EcrireCaracteristiquesClasse_CreeLaLigneAvecLeRoleDpsPuisLaMetAJourSansToucherAuRole()
+    {
+        var melee = new CaracteristiquesClasse(MoteurEquipes.PorteeMelee, MoteurEquipes.TypePhysique);
+        var distance = new CaracteristiquesClasse(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique);
+
+        BaseSqlite.EcrireCaracteristiquesClasse(ClasseTest, melee, _base.Chemin);
+        Assert.Equal(MoteurEquipes.RoleDps, BaseSqlite.LireRoles(_base.Chemin)[ClasseTest]);
+        Assert.Equal(melee, BaseSqlite.LireCaracteristiquesClasses(_base.Chemin)[ClasseTest]);
+
+        BaseSqlite.EcrireRole(ClasseTest, RoleTank, _base.Chemin);
+        BaseSqlite.EcrireCaracteristiquesClasse(ClasseTest, distance, _base.Chemin);
+
+        Assert.Equal(RoleTank, BaseSqlite.LireRoles(_base.Chemin)[ClasseTest]);
+        Assert.Equal(distance, BaseSqlite.LireCaracteristiquesClasses(_base.Chemin)[ClasseTest]);
+    }
+
+    [Fact]
     public void EcrireRole_InserePuisMetAJourLeMemeRole()
     {
         BaseSqlite.EcrireRole(ClasseTest, RoleDps, _base.Chemin);

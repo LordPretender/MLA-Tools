@@ -79,6 +79,10 @@ internal sealed class MoteurEquipes
     public const string RoleDps = "DPS";
     public const string RoleTank = "Tank";
     public const string RoleSoutien = "Soutien";
+    public const string PorteeMelee = "Mêlée";
+    public const string PorteeDistance = "Distance";
+    public const string TypePhysique = "Physique";
+    public const string TypeMagique = "Magique";
     public const int NombreEquipesParDefaut = 2;
 
     /// <summary>Avec une seule équipe, il n'y a rien à répartir : le mode choisi n'a plus d'effet et seul « Meilleure équipe d'abord » a un sens.</summary>
@@ -86,6 +90,8 @@ internal sealed class MoteurEquipes
         nombreEquipes == 1 ? ModeGeneration.MeilleureEquipeDAbord : mode;
 
     public static readonly string[] Roles = [RoleDps, RoleTank, RoleSoutien];
+    public static readonly string[] Portees = [PorteeMelee, PorteeDistance];
+    public static readonly string[] TypesDegats = [TypePhysique, TypeMagique];
 
     private const string DescriptionSansResonance = "Aucune résonance";
     private const string RaisonHerosImposeIntrouvable = "un héros imposé est introuvable";

@@ -15,7 +15,7 @@ public class BaseSqliteTagsManuelsTests : IDisposable
     private const string TagBruit = "...";
     private const int PremiereCompetence = 1;
     private const int VersionAvantTagsManuels = 7;
-    private const int VersionCourante = 8;
+    private const int VersionCourante = 9;
     private const string SqlRetourVersionAvantTagsManuels = """
         DROP INDEX ix_heros_tags_manuels_tag;
         DROP TABLE heros_tags_manuels;

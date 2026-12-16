@@ -15,6 +15,9 @@ internal sealed record Hero(string Nom, int Etoiles, IReadOnlyList<string> Facti
 /// <summary>Le lien d'âme est saisi à la main et vit hors de <see cref="Hero"/> : l'importation depuis le jeu ne doit pas pouvoir l'écraser. <paramref name="DateMaj"/> est null pour un héros antérieur à cette colonne.</summary>
 internal sealed record HeroStocke(int Id, Hero Hero, bool LienAme, DateTime? DateMaj);
 
+/// <summary>Portée (Mêlée / Distance) et type de dégâts (Physique / Magique) que toute une classe partage ; le type de dégâts vit à part du rôle.</summary>
+internal sealed record CaracteristiquesClasse(string Portee, string TypeDegats);
+
 internal sealed record ResultatEnregistrement(IReadOnlyList<Hero> Ajoutes, IReadOnlyList<Hero> MisAJour, IReadOnlyList<Hero> Inchanges);
 
 /// <summary>Place d'un héros : <see cref="Equipe"/> null = réserve.</summary>
@@ -143,12 +146,15 @@ internal static class BaseSqlite
     private const string NomFichier = "mla-heros.db";
     private const string TableHeros = "heros";
     private const string TableCompositions = "compositions";
+    private const string TableRoles = "roles";
     private const string ColonneLienAme = "lien_ame";
     private const string ColonneNombreEquipes = "nombre_equipes";
     private const string ColonneDateMaj = "date_maj";
     // Heure locale en texte : la colonne se lit et se trie sans conversion de fuseau.
     private const string FormatDateMaj = "yyyy-MM-dd HH:mm:ss";
-    private const int VersionSchema = 8;
+    private const int VersionSchema = 9;
+    private const string ColonnePortee = "portee";
+    private const string ColonneTypeDegats = "type_degats";
     // Identifiant qu'aucune composition ne porte : « aucune composition à ignorer » dans la recherche d'un nom pris.
     private const int IdAucun = -1;
 
@@ -169,7 +175,9 @@ internal static class BaseSqlite
             PRIMARY KEY (hero_id, faction));
         CREATE TABLE IF NOT EXISTS roles (
             classe TEXT PRIMARY KEY,
-            role TEXT NOT NULL);
+            role TEXT NOT NULL,
+            portee TEXT NULL,
+            type_degats TEXT NULL);
         CREATE TABLE IF NOT EXISTS equipes (
             hero_id INTEGER PRIMARY KEY REFERENCES heros(id) ON DELETE CASCADE,
             equipe INTEGER NULL,
@@ -240,6 +248,25 @@ internal static class BaseSqlite
         ["Ranger"] = MoteurEquipes.RoleDps, ["Garde d'acier"] = MoteurEquipes.RoleTank, ["Stratégiste"] = MoteurEquipes.RoleSoutien,
         ["Sorcier"] = MoteurEquipes.RoleDps, ["Arcaniste"] = MoteurEquipes.RoleSoutien, ["Chevalier Dragon"] = MoteurEquipes.RoleDps,
         ["Inquisiteur"] = MoteurEquipes.RoleDps, ["Esprit"] = MoteurEquipes.RoleSoutien, ["Oracle"] = MoteurEquipes.RoleSoutien,
+    };
+
+    private static readonly Dictionary<string, CaracteristiquesClasse> CaracteristiquesParDefaut = new()
+    {
+        ["Adc"] = new(MoteurEquipes.PorteeDistance, MoteurEquipes.TypePhysique),
+        ["Sniper"] = new(MoteurEquipes.PorteeDistance, MoteurEquipes.TypePhysique),
+        ["Ranger"] = new(MoteurEquipes.PorteeDistance, MoteurEquipes.TypePhysique),
+        ["Tank"] = new(MoteurEquipes.PorteeMelee, MoteurEquipes.TypePhysique),
+        ["Combattant"] = new(MoteurEquipes.PorteeMelee, MoteurEquipes.TypePhysique),
+        ["Garde d'acier"] = new(MoteurEquipes.PorteeMelee, MoteurEquipes.TypePhysique),
+        ["Chevalier Dragon"] = new(MoteurEquipes.PorteeMelee, MoteurEquipes.TypePhysique),
+        ["Mage"] = new(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique),
+        ["Sorcier"] = new(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique),
+        ["Oracle"] = new(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique),
+        ["Inquisiteur"] = new(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique),
+        ["Support"] = new(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique),
+        ["Stratégiste"] = new(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique),
+        ["Arcaniste"] = new(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique),
+        ["Esprit"] = new(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique),
     };
 
     public static string CheminParDefaut => Path.Combine(AppContext.BaseDirectory, NomFichier);
@@ -536,6 +563,31 @@ internal static class BaseSqlite
             ("$classe", classe), ("$role", role));
     }
 
+    /// <summary>Classes sans portée ni type enregistrés (ligne absente ou colonnes vides) : absentes du résultat, à l'appelant de choisir sa valeur de repli.</summary>
+    public static Dictionary<string, CaracteristiquesClasse> LireCaracteristiquesClasses(string chemin)
+    {
+        using var connexion = Ouvrir(chemin);
+        using var commande = Creer(connexion, null, $"SELECT classe, {ColonnePortee}, {ColonneTypeDegats} FROM roles WHERE {ColonnePortee} IS NOT NULL AND {ColonneTypeDegats} IS NOT NULL");
+        using var lecteur = commande.ExecuteReader();
+
+        var resultat = new Dictionary<string, CaracteristiquesClasse>();
+        while (lecteur.Read())
+        {
+            resultat[lecteur.GetString(0)] = new CaracteristiquesClasse(lecteur.GetString(1), lecteur.GetString(2));
+        }
+        return resultat;
+    }
+
+    // Le rôle d'une classe encore absente de la table est celui que propose la fenêtre des rôles (DPS) : la ligne naît complète.
+    public static void EcrireCaracteristiquesClasse(string classe, CaracteristiquesClasse caracteristiques, string chemin)
+    {
+        using var connexion = Ouvrir(chemin);
+        Executer(connexion, null,
+            $"INSERT INTO roles(classe, role, {ColonnePortee}, {ColonneTypeDegats}) VALUES($classe, $role, $portee, $type) "
+            + $"ON CONFLICT(classe) DO UPDATE SET {ColonnePortee} = excluded.{ColonnePortee}, {ColonneTypeDegats} = excluded.{ColonneTypeDegats}",
+            ("$classe", classe), ("$role", MoteurEquipes.RoleDps), ("$portee", caracteristiques.Portee), ("$type", caracteristiques.TypeDegats));
+    }
+
     public static IReadOnlyList<Affectation> LireAffectations(string chemin)
     {
         using var connexion = Ouvrir(chemin);
@@ -733,6 +785,18 @@ internal static class BaseSqlite
         if (!ColonneExiste(connexion, transaction, TableHeros, ColonneDateMaj))
         {
             Executer(connexion, transaction, $"ALTER TABLE heros ADD COLUMN {ColonneDateMaj} TEXT NULL");
+        }
+        if (!ColonneExiste(connexion, transaction, TableRoles, ColonnePortee))
+        {
+            Executer(connexion, transaction, $"ALTER TABLE roles ADD COLUMN {ColonnePortee} TEXT NULL");
+            Executer(connexion, transaction, $"ALTER TABLE roles ADD COLUMN {ColonneTypeDegats} TEXT NULL");
+        }
+        // Passage unique (garde de version) : une base neuve a déjà les colonnes mais pas les valeurs. Seules les cases vides se comblent, un réglage fait à la main n'est jamais écrasé.
+        foreach (var (classe, caracteristiques) in CaracteristiquesParDefaut)
+        {
+            Executer(connexion, transaction,
+                $"UPDATE roles SET {ColonnePortee} = $portee, {ColonneTypeDegats} = $type WHERE classe = $classe AND {ColonnePortee} IS NULL",
+                ("$classe", classe), ("$portee", caracteristiques.Portee), ("$type", caracteristiques.TypeDegats));
         }
         // Les compositions déjà enregistrées reçoivent le nombre d'équipes que leurs lignes laissent deviner.
         if (!ColonneExiste(connexion, transaction, TableCompositions, ColonneNombreEquipes))

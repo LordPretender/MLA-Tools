@@ -23,7 +23,7 @@ public class BaseSqliteCompetencesTests : IDisposable
     private const int PremiereCompetence = 1;
     private const int DeuxiemeCompetence = 2;
     private const int VersionAvantCompetences = 6;
-    private const int VersionCourante = 8;
+    private const int VersionCourante = 9;
     private const string SqlRetourVersionAvantCompetences = """
         DROP INDEX ix_competences_tags_tag;
         DROP TABLE competences_tags;

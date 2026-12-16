@@ -5,7 +5,9 @@ namespace MlaTools.Tests;
 
 public class BaseSqliteMigrationTests : IDisposable
 {
-    private const int VersionCourante = 8;
+    private const int VersionCourante = 9;
+    private const int VersionAvantCaracteristiques = 8;
+    private const string ClasseSurmesure = "Berserker";
     private const int VersionAvantReglages = 5;
     private const string ClasseTank = "Tank";
     private const string RoleTank = "Tank";
@@ -43,6 +45,44 @@ public class BaseSqliteMigrationTests : IDisposable
         Assert.Equal(VersionCourante, _base.LireVersion());
         Assert.Equal(RoleTank, roles[ClasseTank]);
         Assert.Equal(RoleSoutien, roles[ClasseSupport]);
+    }
+
+    [Fact]
+    public void BaseVierge_PorteeEtTypeParDefautSurLesClasses()
+    {
+        var caracteristiques = BaseSqlite.LireCaracteristiquesClasses(_base.Chemin);
+
+        Assert.Equal(new CaracteristiquesClasse(MoteurEquipes.PorteeMelee, MoteurEquipes.TypePhysique), caracteristiques[ClasseTank]);
+        Assert.Equal(new CaracteristiquesClasse(MoteurEquipes.PorteeDistance, MoteurEquipes.TypePhysique), caracteristiques["Adc"]);
+        Assert.Equal(new CaracteristiquesClasse(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique), caracteristiques[ClasseSupport]);
+    }
+
+    [Fact]
+    public void BaseVersion8_AjouteLesColonnesEtComblesLesDefauts()
+    {
+        _base.ExecuterSql($"""
+            CREATE TABLE roles (classe TEXT PRIMARY KEY, role TEXT NOT NULL);
+            INSERT INTO roles(classe, role) VALUES('{ClasseTank}', '{RoleTank}'), ('{ClasseSurmesure}', 'DPS');
+            PRAGMA user_version = {VersionAvantCaracteristiques};
+            """);
+
+        var caracteristiques = BaseSqlite.LireCaracteristiquesClasses(_base.Chemin);
+
+        Assert.Equal(new CaracteristiquesClasse(MoteurEquipes.PorteeMelee, MoteurEquipes.TypePhysique), caracteristiques[ClasseTank]);
+        Assert.DoesNotContain(ClasseSurmesure, caracteristiques.Keys);
+        Assert.Equal(RoleTank, BaseSqlite.LireRoles(_base.Chemin)[ClasseTank]);
+        Assert.Equal(VersionCourante, _base.LireVersion());
+    }
+
+    [Fact]
+    public void ReglageDeCaracteristiques_SurvitAUneNouvelleOuverture()
+    {
+        BaseSqlite.EcrireCaracteristiquesClasse(ClasseTank, new CaracteristiquesClasse(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique), _base.Chemin);
+        _base.ExecuterSql($"PRAGMA user_version = {VersionAvantCaracteristiques};");
+
+        var caracteristiques = BaseSqlite.LireCaracteristiquesClasses(_base.Chemin);
+
+        Assert.Equal(new CaracteristiquesClasse(MoteurEquipes.PorteeDistance, MoteurEquipes.TypeMagique), caracteristiques[ClasseTank]);
     }
 
     [Fact]
