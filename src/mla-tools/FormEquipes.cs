@@ -146,6 +146,7 @@ internal sealed class FormEquipes : FormBase
     private Dictionary<int, HeroStocke> _parId = [];
     private IReadOnlyDictionary<int, IReadOnlyList<string>> _tagsParHero = new Dictionary<int, IReadOnlyList<string>>();
     private Dictionary<string, string> _roles = [];
+    private Dictionary<string, CaracteristiquesClasse> _caracteristiquesClasses = [];
     private MoteurEquipes _moteur = new([], new Dictionary<string, string>());
     private PoidsEquipes _poids = PoidsEquipes.ParDefaut;
     private bool _chaosAuNiveauMoyen = FormOptionsGeneration.ChaosAuNiveauMoyenParDefaut;
@@ -294,7 +295,7 @@ internal sealed class FormEquipes : FormBase
         menu.Items.Add(Menu("Générateur",
             Entree("Générer", GenererEquipes, Keys.F5),
             Entree("Options de génération…", OuvrirOptions)));
-        menu.Items.Add(Menu("Outils", Entree("Rôle de chaque classe…", OuvrirRolesClasses)));
+        menu.Items.Add(Menu("Outils", Entree("Rôle, portée et type de chaque classe…", OuvrirRolesClasses)));
         menu.Items.Add(Menu("Aide", Entree("À propos", AfficherAPropos)));
         return menu;
     }
@@ -548,6 +549,7 @@ internal sealed class FormEquipes : FormBase
         _parId = _heros.ToDictionary(h => h.Id);
         _tagsParHero = BaseSqlite.TagsParHero(_chemin);
         _roles = BaseSqlite.LireRoles(_chemin);
+        _caracteristiquesClasses = BaseSqlite.LireCaracteristiquesClasses(_chemin);
         var parametres = BaseSqlite.LireParametres(_chemin);
         AppliquerParametres(parametres);
         ReconstruireRepartition(BaseSqlite.LireAffectations(_chemin));
@@ -1175,7 +1177,7 @@ internal sealed class FormEquipes : FormBase
 
     private void OuvrirRolesClasses()
     {
-        using var dialogue = new FormRolesClasses(_roles, EnregistrerRole);
+        using var dialogue = new FormRolesClasses(_roles, _caracteristiquesClasses, EnregistrerClasse);
         dialogue.ShowDialog(this);
         if (!dialogue.Modifie)
         {
@@ -1187,13 +1189,19 @@ internal sealed class FormEquipes : FormBase
         AfficherCartes();
     }
 
-    private bool EnregistrerRole(string classe, string role)
+    private bool EnregistrerClasse(string classe, string role, CaracteristiquesClasse caracteristiques)
     {
-        if (!Proteger(() => BaseSqlite.EcrireRole(classe, role, _chemin)))
+        var enregistre = Proteger(() =>
+        {
+            BaseSqlite.EcrireRole(classe, role, _chemin);
+            BaseSqlite.EcrireCaracteristiquesClasse(classe, caracteristiques, _chemin);
+        });
+        if (!enregistre)
         {
             return false;
         }
         _roles[classe] = role;
+        _caracteristiquesClasses[classe] = caracteristiques;
         return true;
     }
 
