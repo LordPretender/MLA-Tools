@@ -13,6 +13,8 @@ public class ReglagesEquipesTests
     private const int SeuilEquipeHaut = 9;
     private static readonly string FactionA = Referentiel.FactionsRegulieres[0];
     private static readonly string FactionB = Referentiel.FactionsRegulieres[1];
+    private const string TagSoin = "Soigner";
+    private const string TagControle = "Contrôler";
     private static readonly Dictionary<string, string> AucunParametre = [];
 
     [Fact]
@@ -363,17 +365,116 @@ public class ReglagesEquipesTests
     }
 
     [Fact]
-    public void L_instantane_contient_les_huit_cles_meme_sans_reglage()
+    public void L_instantane_contient_les_douze_cles_meme_sans_reglage()
     {
         var instantane = new ReglagesEquipes().VersParametres([]);
 
         Assert.Equal(
-            [
+            new[]
+            {
                 ReglagesEquipes.CleEtoilesMinimum, ReglagesEquipes.CleEtoilesMiniHeros, ReglagesEquipes.CleEtoilesMiniHerosComposition,
                 ReglagesEquipes.CleFactionsBannies, ReglagesEquipes.CleFactionsImposees, ReglagesEquipes.CleHerosBannis,
-                ReglagesEquipes.CleHerosImposes, ReglagesEquipes.CleLienAmeActif,
-            ],
+                ReglagesEquipes.CleHerosImposes, ReglagesEquipes.CleLienAmeActif, ReglagesEquipes.ClePortee,
+                ReglagesEquipes.CleTagsAuMoinsUn, ReglagesEquipes.CleTypeDegats, ReglagesEquipes.CleZone,
+            }.Order(StringComparer.Ordinal),
             instantane.Keys.Order(StringComparer.Ordinal));
+    }
+
+    private static ReglagesEquipes AvecCriteresDegats()
+    {
+        var reglages = new ReglagesEquipes();
+        reglages.FixerPortee(PremiereEquipe, MoteurEquipes.PorteeDistance);
+        reglages.FixerTypeDegats(PremiereEquipe, MoteurEquipes.TypeMagique);
+        reglages.FixerZone(SecondeEquipe, MoteurEquipes.ZoneMonocible);
+        reglages.AjouterTagAuMoinsUn(PremiereEquipe, TagSoin);
+        reglages.AjouterTagAuMoinsUn(PremiereEquipe, TagControle);
+        return reglages;
+    }
+
+    [Fact]
+    public void Les_criteres_de_degats_se_lisent_par_equipe_et_un_tag_est_normalise()
+    {
+        var reglages = AvecCriteresDegats();
+
+        Assert.Equal(MoteurEquipes.PorteeDistance, reglages.Portee(PremiereEquipe));
+        Assert.Equal(MoteurEquipes.TypeMagique, reglages.TypeDegats(PremiereEquipe));
+        Assert.Null(reglages.Zone(PremiereEquipe));
+        Assert.Equal(MoteurEquipes.ZoneMonocible, reglages.Zone(SecondeEquipe));
+        Assert.Contains(Referentiel.NormaliserTag(TagSoin), reglages.TagsAuMoinsUn(PremiereEquipe));
+        Assert.Equal(2, reglages.TagsAuMoinsUn(PremiereEquipe).Count);
+        Assert.True(reglages.ADesReglages);
+    }
+
+    [Fact]
+    public void Une_valeur_hors_liste_retire_le_critere_et_un_tag_vide_est_ignore()
+    {
+        var reglages = AvecCriteresDegats();
+
+        reglages.FixerPortee(PremiereEquipe, "Inconnue");
+        reglages.FixerTypeDegats(PremiereEquipe, null);
+        reglages.AjouterTagAuMoinsUn(SecondeEquipe, "  !! ");
+
+        Assert.Null(reglages.Portee(PremiereEquipe));
+        Assert.Null(reglages.TypeDegats(PremiereEquipe));
+        Assert.Empty(reglages.TagsAuMoinsUn(SecondeEquipe));
+    }
+
+    [Fact]
+    public void Les_criteres_de_degats_figurent_dans_les_criteres_de_l_equipe()
+    {
+        var criteres = AvecCriteresDegats().Criteres(PremiereEquipe, _ => true);
+
+        Assert.False(criteres.EstVide);
+        Assert.Equal(MoteurEquipes.PorteeDistance, criteres.Portee);
+        Assert.Equal(MoteurEquipes.TypeMagique, criteres.TypeDegats);
+        Assert.Null(criteres.Zone);
+        Assert.Equal(2, criteres.TagsAuMoinsUn.Count);
+    }
+
+    [Fact]
+    public void Les_criteres_de_degats_se_copient_se_relisent_et_se_reinitialisent_par_equipe()
+    {
+        var reglages = AvecCriteresDegats();
+        var instantane = reglages.VersParametres([]);
+        var copie = reglages.Copier();
+
+        var relu = ReglagesEquipes.DepuisParametres(instantane);
+        reglages.Reinitialiser(PremiereEquipe);
+
+        Assert.Equal(instantane, relu.VersParametres([]));
+        Assert.Equal(instantane, copie.VersParametres([]));
+        Assert.Null(reglages.Portee(PremiereEquipe));
+        Assert.Empty(reglages.TagsAuMoinsUn(PremiereEquipe));
+        Assert.Equal(MoteurEquipes.ZoneMonocible, reglages.Zone(SecondeEquipe));
+        reglages.ReinitialiserToutes();
+        Assert.False(reglages.ADesReglages);
+        Assert.Null(reglages.Zone(SecondeEquipe));
+    }
+
+    [Fact]
+    public void Une_valeur_de_degats_illisible_est_ignoree_au_chargement()
+    {
+        var reglages = ReglagesEquipes.Charger(
+            null, null, portees: $"x:{MoteurEquipes.PorteeMelee};{PremiereEquipe}:Inconnue;{SecondeEquipe}:{MoteurEquipes.PorteeDistance}",
+            zones: $"{PremiereEquipe}:Inconnue", tagsAuMoinsUn: $"{PremiereEquipe}:,!!");
+
+        Assert.Null(reglages.Portee(PremiereEquipe));
+        Assert.Equal(MoteurEquipes.PorteeDistance, reglages.Portee(SecondeEquipe));
+        Assert.Null(reglages.Zone(PremiereEquipe));
+        Assert.Empty(reglages.TagsAuMoinsUn(PremiereEquipe));
+    }
+
+    [Fact]
+    public void Le_resume_et_la_description_citent_les_criteres_de_degats()
+    {
+        var reglages = AvecCriteresDegats();
+
+        Assert.Equal(
+            [$"portée : {MoteurEquipes.PorteeDistance}", $"type de dégâts : {MoteurEquipes.TypeMagique}", "2 tags requis"],
+            reglages.Resume(PremiereEquipe));
+        var lignes = ReglagesEquipes.Decrire(reglages.VersParametres([]), NombreEquipes, _ => null);
+        Assert.Contains($"portée : {MoteurEquipes.PorteeDistance}", lignes[1]);
+        Assert.Contains($"cibles : {MoteurEquipes.ZoneMonocible}", lignes[2]);
     }
 
     [Fact]

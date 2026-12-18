@@ -35,7 +35,21 @@ internal sealed record CriteresEquipe(IReadOnlySet<int> Imposes, IReadOnlySet<in
     /// <summary>Un héros dont toutes les factions sont bannies n'entre pas dans l'équipe ; un héros qui garde une faction autorisée reste admis.</summary>
     public IReadOnlySet<string> FactionsBannies { get; init; } = new HashSet<string>();
 
-    public bool EstVide => Imposes.Count == 0 && Bannis.Count == 0 && EtoilesMiniHeros == 0 && FactionsImposees.Count == 0 && FactionsBannies.Count == 0;
+    /// <summary>Portée (<see cref="MoteurEquipes.Portees"/>) exigée de tous les héros de l'équipe ; null = aucune contrainte.</summary>
+    public string? Portee { get; init; }
+
+    /// <summary>Type de dégâts (<see cref="MoteurEquipes.TypesDegats"/>) exigé de tous les héros de l'équipe ; null = aucune contrainte.</summary>
+    public string? TypeDegats { get; init; }
+
+    /// <summary>Zone ou monocible (<see cref="MoteurEquipes.Zones"/>) exigé de tous les héros de l'équipe ; null = aucune contrainte.</summary>
+    public string? Zone { get; init; }
+
+    /// <summary>Tags normalisés dont chacun doit être porté par au moins un héros de l'équipe.</summary>
+    public IReadOnlySet<string> TagsAuMoinsUn { get; init; } = new HashSet<string>();
+
+    public bool EstVide =>
+        Imposes.Count == 0 && Bannis.Count == 0 && EtoilesMiniHeros == 0 && FactionsImposees.Count == 0 && FactionsBannies.Count == 0
+        && Portee is null && TypeDegats is null && Zone is null && TagsAuMoinsUn.Count == 0;
 
     public int FactionsManquantes(IReadOnlyCollection<int> equipe, Func<int, IReadOnlyList<string>> factionsDe) =>
         FactionsImposees.Count(faction => !equipe.Any(id => factionsDe(id).Contains(faction)));
@@ -83,6 +97,8 @@ internal sealed class MoteurEquipes
     public const string PorteeDistance = "Distance";
     public const string TypePhysique = "Physique";
     public const string TypeMagique = "Magique";
+    public const string ZoneDeZone = "Zone";
+    public const string ZoneMonocible = "Monocible";
     public const int NombreEquipesParDefaut = 2;
 
     /// <summary>Avec une seule équipe, il n'y a rien à répartir : le mode choisi n'a plus d'effet et seul « Meilleure équipe d'abord » a un sens.</summary>
@@ -92,6 +108,7 @@ internal sealed class MoteurEquipes
     public static readonly string[] Roles = [RoleDps, RoleTank, RoleSoutien];
     public static readonly string[] Portees = [PorteeMelee, PorteeDistance];
     public static readonly string[] TypesDegats = [TypePhysique, TypeMagique];
+    public static readonly string[] Zones = [ZoneDeZone, ZoneMonocible];
 
     /// <summary>Valeur d'une classe sans caractéristiques enregistrées, partagée par le moteur et la fenêtre des classes pour qu'ils ne divergent pas.</summary>
     public static readonly CaracteristiquesClasse CaracteristiquesRepli = new(PorteeMelee, TypePhysique);

@@ -20,6 +20,10 @@ internal sealed class ReglagesEquipes
     // La clé garde son ancien nom « global » : la renommer ferait perdre la valeur déjà enregistrée.
     public const string CleEtoilesMiniHerosComposition = "etoiles_mini_heros_global";
     public const string CleLienAmeActif = "lien_ame_actif";
+    public const string ClePortee = "portee";
+    public const string CleTypeDegats = "type_degats";
+    public const string CleZone = "zone";
+    public const string CleTagsAuMoinsUn = "tags_au_moins_un";
     public const string ValeurVraie = "1";
     public const string ValeurFausse = "0";
 
@@ -28,6 +32,10 @@ internal sealed class ReglagesEquipes
     private readonly Dictionary<int, int> _etoilesMiniHeros = [];
     private readonly Dictionary<int, HashSet<string>> _factionsImposees = [];
     private readonly Dictionary<int, HashSet<string>> _factionsBannies = [];
+    private readonly Dictionary<int, string> _portees = [];
+    private readonly Dictionary<int, string> _typesDegats = [];
+    private readonly Dictionary<int, string> _zones = [];
+    private readonly Dictionary<int, HashSet<string>> _tagsAuMoinsUn = [];
 
     private const int EtoilesMiniCompositionParDefaut = 0;
     private const bool LienAmeActifParDefaut = true;
@@ -119,6 +127,49 @@ internal sealed class ReglagesEquipes
         return true;
     }
 
+    /// <summary>Portée exigée de tous les héros de l'équipe, null quand aucune.</summary>
+    public string? Portee(int equipe) => _portees.GetValueOrDefault(equipe);
+
+    public string? TypeDegats(int equipe) => _typesDegats.GetValueOrDefault(equipe);
+
+    public string? Zone(int equipe) => _zones.GetValueOrDefault(equipe);
+
+    /// <summary>Une valeur hors <see cref="MoteurEquipes.Portees"/> (null compris) retire le critère.</summary>
+    public void FixerPortee(int equipe, string? portee) => Fixer(_portees, equipe, portee, MoteurEquipes.Portees);
+
+    /// <summary>Une valeur hors <see cref="MoteurEquipes.TypesDegats"/> (null compris) retire le critère.</summary>
+    public void FixerTypeDegats(int equipe, string? type) => Fixer(_typesDegats, equipe, type, MoteurEquipes.TypesDegats);
+
+    /// <summary>Une valeur hors <see cref="MoteurEquipes.Zones"/> (null compris) retire le critère.</summary>
+    public void FixerZone(int equipe, string? zone) => Fixer(_zones, equipe, zone, MoteurEquipes.Zones);
+
+    /// <summary>Tags normalisés (<see cref="Referentiel.NormaliserTag"/>) dont chacun doit être porté par au moins un héros de l'équipe.</summary>
+    public IReadOnlyCollection<string> TagsAuMoinsUn(int equipe) => Lire(_tagsAuMoinsUn, equipe);
+
+    /// <summary>Un tag sans lettre ni chiffre est ignoré.</summary>
+    public void AjouterTagAuMoinsUn(int equipe, string tag)
+    {
+        var cle = Referentiel.NormaliserTag(tag);
+        if (cle.Length > 0)
+        {
+            Ensemble(_tagsAuMoinsUn, equipe).Add(cle);
+        }
+    }
+
+    public void RetirerTagAuMoinsUn(int equipe, string tag) => Lire(_tagsAuMoinsUn, equipe).Remove(Referentiel.NormaliserTag(tag));
+
+    private static void Fixer(Dictionary<int, string> source, int equipe, string? valeur, string[] valides)
+    {
+        if (valeur is not null && valides.Contains(valeur))
+        {
+            source[equipe] = valeur;
+        }
+        else
+        {
+            source.Remove(equipe);
+        }
+    }
+
     public void RetirerFactionImposee(int equipe, string faction) => Lire(_factionsImposees, equipe).Remove(faction);
 
     public void RetirerFactionBannie(int equipe, string faction) => Lire(_factionsBannies, equipe).Remove(faction);
@@ -134,6 +185,10 @@ internal sealed class ReglagesEquipes
         _etoilesMiniHeros.Remove(equipe);
         _factionsImposees.Remove(equipe);
         _factionsBannies.Remove(equipe);
+        _portees.Remove(equipe);
+        _typesDegats.Remove(equipe);
+        _zones.Remove(equipe);
+        _tagsAuMoinsUn.Remove(equipe);
     }
 
     /// <summary>Vide les réglages de toutes les équipes ; le niveau composition, qui n'appartient à aucune équipe, reste.</summary>
@@ -144,12 +199,17 @@ internal sealed class ReglagesEquipes
         _etoilesMiniHeros.Clear();
         _factionsImposees.Clear();
         _factionsBannies.Clear();
+        _portees.Clear();
+        _typesDegats.Clear();
+        _zones.Clear();
+        _tagsAuMoinsUn.Clear();
     }
 
     /// <summary>Vrai dès qu'une équipe a au moins un critère ; le niveau composition n'en est pas un.</summary>
     public bool ADesReglages =>
         _imposes.Values.Any(e => e.Count > 0) || _bannis.Values.Any(e => e.Count > 0) || _etoilesMiniHeros.Count > 0
-        || _factionsImposees.Values.Any(e => e.Count > 0) || _factionsBannies.Values.Any(e => e.Count > 0);
+        || _factionsImposees.Values.Any(e => e.Count > 0) || _factionsBannies.Values.Any(e => e.Count > 0)
+        || _portees.Count > 0 || _typesDegats.Count > 0 || _zones.Count > 0 || _tagsAuMoinsUn.Values.Any(e => e.Count > 0);
 
     /// <summary>Libellés des critères actifs d'une équipe, vide quand elle n'en a aucun.</summary>
     public IReadOnlyList<string> Resume(int equipe)
@@ -163,7 +223,24 @@ internal sealed class ReglagesEquipes
         {
             resume.Add(LibelleEtoilesHeros(EtoilesMiniHeros(equipe)));
         }
+        AjouterCaracteristiques(resume, equipe);
+        AjouterCompte(resume, Lire(_tagsAuMoinsUn, equipe).Count, "tag requis", "tags requis");
         return resume;
+    }
+
+    private void AjouterCaracteristiques(List<string> criteres, int equipe)
+    {
+        AjouterValeur(criteres, TitrePortee, Portee(equipe));
+        AjouterValeur(criteres, TitreTypeDegats, TypeDegats(equipe));
+        AjouterValeur(criteres, TitreZone, Zone(equipe));
+    }
+
+    private static void AjouterValeur(List<string> criteres, string titre, string? valeur)
+    {
+        if (valeur is not null)
+        {
+            criteres.Add($"{titre} : {valeur}");
+        }
     }
 
     public static string LibelleEtoilesEquipe(int etoiles) => $"équipe ≥ {etoiles} étoiles";
@@ -184,6 +261,10 @@ internal sealed class ReglagesEquipes
         {
             FactionsImposees = Lire(_factionsImposees, equipe).ToHashSet(),
             FactionsBannies = Lire(_factionsBannies, equipe).ToHashSet(),
+            Portee = Portee(equipe),
+            TypeDegats = TypeDegats(equipe),
+            Zone = Zone(equipe),
+            TagsAuMoinsUn = Lire(_tagsAuMoinsUn, equipe).ToHashSet(),
         };
 
     public IReadOnlyList<CriteresEquipe> Pour(int nombreEquipes, Func<int, bool> existe) =>
@@ -212,6 +293,22 @@ internal sealed class ReglagesEquipes
         {
             copie._factionsBannies[equipe] = [.. factions];
         }
+        foreach (var (equipe, tags) in _tagsAuMoinsUn)
+        {
+            copie._tagsAuMoinsUn[equipe] = [.. tags];
+        }
+        foreach (var (equipe, portee) in _portees)
+        {
+            copie._portees[equipe] = portee;
+        }
+        foreach (var (equipe, type) in _typesDegats)
+        {
+            copie._typesDegats[equipe] = type;
+        }
+        foreach (var (equipe, zone) in _zones)
+        {
+            copie._zones[equipe] = zone;
+        }
         return copie;
     }
 
@@ -224,13 +321,26 @@ internal sealed class ReglagesEquipes
     public string SerialiserFactionsBannies() => Serialiser(_factionsBannies);
 
     public string SerialiserEtoilesMiniHeros() =>
-        string.Join(SeparateurEquipes, _etoilesMiniHeros
+        SerialiserChoix(_etoilesMiniHeros, etoiles => etoiles.ToString(CultureInfo.InvariantCulture));
+
+    public string SerialiserPortees() => SerialiserChoix(_portees, valeur => valeur);
+
+    public string SerialiserTypesDegats() => SerialiserChoix(_typesDegats, valeur => valeur);
+
+    public string SerialiserZones() => SerialiserChoix(_zones, valeur => valeur);
+
+    public string SerialiserTagsAuMoinsUn() => Serialiser(_tagsAuMoinsUn);
+
+    // Une seule valeur par rang, forme « rang:valeur ».
+    private static string SerialiserChoix<T>(Dictionary<int, T> source, Func<T, string> texte) =>
+        string.Join(SeparateurEquipes, source
             .OrderBy(e => e.Key)
-            .Select(e => $"{e.Key.ToString(CultureInfo.InvariantCulture)}{SeparateurRangEtIds}{e.Value.ToString(CultureInfo.InvariantCulture)}"));
+            .Select(e => $"{e.Key.ToString(CultureInfo.InvariantCulture)}{SeparateurRangEtIds}{texte(e.Value)}"));
 
     /// <summary>Valeurs issues de la base : une partie illisible ou incohérente est ignorée, le reste est gardé.</summary>
     public static ReglagesEquipes Charger(
-        string? imposes, string? bannis, string? etoilesMiniHeros = null, int etoilesMiniHerosComposition = 0, string? factionsImposees = null, string? factionsBannies = null, bool lienAmeActif = true)
+        string? imposes, string? bannis, string? etoilesMiniHeros = null, int etoilesMiniHerosComposition = 0, string? factionsImposees = null, string? factionsBannies = null, bool lienAmeActif = true,
+        string? portees = null, string? typesDegats = null, string? zones = null, string? tagsAuMoinsUn = null)
     {
         var reglages = new ReglagesEquipes { EtoilesMiniHerosComposition = Math.Clamp(etoilesMiniHerosComposition, 0, FormOptionsGeneration.EtoilesMinimumMax), LienAmeActif = lienAmeActif };
         foreach (var (equipe, id) in Decoder(imposes))
@@ -255,6 +365,23 @@ internal sealed class ReglagesEquipes
         {
             reglages.FixerEtoilesMiniHeros(equipe, Math.Min(etoiles, FormOptionsGeneration.EtoilesMinimumMax));
         }
+        // Une valeur hors liste (base éditée à la main) est ignorée par les Fixer.
+        foreach (var (equipe, portee) in DecoderJetons(portees))
+        {
+            reglages.FixerPortee(equipe, portee);
+        }
+        foreach (var (equipe, type) in DecoderJetons(typesDegats))
+        {
+            reglages.FixerTypeDegats(equipe, type);
+        }
+        foreach (var (equipe, zone) in DecoderJetons(zones))
+        {
+            reglages.FixerZone(equipe, zone);
+        }
+        foreach (var (equipe, tag) in DecoderJetons(tagsAuMoinsUn))
+        {
+            reglages.AjouterTagAuMoinsUn(equipe, tag);
+        }
         return reglages;
     }
 
@@ -269,13 +396,19 @@ internal sealed class ReglagesEquipes
         [CleEtoilesMiniHeros] = SerialiserEtoilesMiniHeros(),
         [CleEtoilesMiniHerosComposition] = EtoilesMiniHerosComposition.ToString(CultureInfo.InvariantCulture),
         [CleLienAmeActif] = LienAmeActif ? ValeurVraie : ValeurFausse,
+        [ClePortee] = SerialiserPortees(),
+        [CleTypeDegats] = SerialiserTypesDegats(),
+        [CleZone] = SerialiserZones(),
+        [CleTagsAuMoinsUn] = SerialiserTagsAuMoinsUn(),
     };
 
     /// <summary>Inverse de <see cref="VersParametres"/> hors minimums d'équipe ; une clé absente donne la valeur par défaut.</summary>
     public static ReglagesEquipes DepuisParametres(IReadOnlyDictionary<string, string> parametres) =>
         Charger(parametres.GetValueOrDefault(CleHerosImposes), parametres.GetValueOrDefault(CleHerosBannis), parametres.GetValueOrDefault(CleEtoilesMiniHeros),
             LireNombre(parametres.GetValueOrDefault(CleEtoilesMiniHerosComposition)), parametres.GetValueOrDefault(CleFactionsImposees),
-            parametres.GetValueOrDefault(CleFactionsBannies), parametres.GetValueOrDefault(CleLienAmeActif) != ValeurFausse);
+            parametres.GetValueOrDefault(CleFactionsBannies), parametres.GetValueOrDefault(CleLienAmeActif) != ValeurFausse,
+            parametres.GetValueOrDefault(ClePortee), parametres.GetValueOrDefault(CleTypeDegats), parametres.GetValueOrDefault(CleZone),
+            parametres.GetValueOrDefault(CleTagsAuMoinsUn));
 
     /// <summary>Minimum d'étoiles de chaque équipe (rang = index), 0 pour une valeur illisible ; null quand la clé est absente.</summary>
     public static List<int>? LireMinimums(IReadOnlyDictionary<string, string> parametres) =>
@@ -287,6 +420,9 @@ internal sealed class ReglagesEquipes
     private const string AucunReglageEquipe = "aucun réglage";
     private const string SeparateurCriteres = " · ";
     private const string SeparateurValeurs = ", ";
+    private const string TitrePortee = "portée";
+    private const string TitreTypeDegats = "type de dégâts";
+    private const string TitreZone = "cibles";
 
     /// <summary>Lignes de consultation d'un instantané : le niveau composition puis une ligne par équipe. Un héros qui n'existe plus (nom null) n'est pas cité.</summary>
     public static IReadOnlyList<string> Decrire(IReadOnlyDictionary<string, string> instantane, int nombreEquipes, Func<int, string?> nomHero)
@@ -322,6 +458,8 @@ internal sealed class ReglagesEquipes
         AjouterListe(criteres, "héros bannis", Bannis(equipe).Select(nomHero).OfType<string>());
         AjouterListe(criteres, "factions imposées", FactionsImposees(equipe));
         AjouterListe(criteres, "factions bannies", FactionsBannies(equipe));
+        AjouterCaracteristiques(criteres, equipe);
+        AjouterListe(criteres, "tags requis", TagsAuMoinsUn(equipe));
         return criteres.Count > 0 ? string.Join(SeparateurCriteres, criteres) : AucunReglageEquipe;
     }
 
