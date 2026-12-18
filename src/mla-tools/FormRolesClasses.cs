@@ -8,8 +8,8 @@ internal sealed class FormRolesClasses : FormDialogue
     private const string ColPortee = "Portee";
     private const string ColType = "TypeDegats";
 
-    // Une classe sans caractéristiques enregistrées s'affiche avec cette valeur ; elle n'est écrite en base qu'au premier changement de la ligne.
-    private static readonly CaracteristiquesClasse CaracteristiquesParDefaut = new(MoteurEquipes.PorteeMelee, MoteurEquipes.TypePhysique);
+    // Une classe sans caractéristiques enregistrées s'affiche avec MoteurEquipes.CaracteristiquesRepli ; elle n'est écrite en base qu'au premier changement de la ligne.
+    private static readonly CaracteristiquesClasse CaracteristiquesParDefaut = MoteurEquipes.CaracteristiquesRepli;
 
     private readonly DataGridView _grille = new()
     {

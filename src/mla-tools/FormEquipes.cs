@@ -646,7 +646,7 @@ internal sealed class FormEquipes : FormBase
     private MoteurEquipes CreerMoteur()
     {
         var familles = Referentiel.Familles(_heros.Select(h => (h.Id, h.Hero.Nom)));
-        return new(_heros.Select(h => MoteurEquipes.CreerHero(h.Id, h.Hero.Etoiles, h.Hero.Classe, h.Hero.Factions, h.LienAme, h.Hero.Equipement, familles[h.Id])), _roles, _reglages.LienAmeActif, _chaosAuNiveauMoyen);
+        return new(_heros.Select(h => MoteurEquipes.CreerHero(h.Id, h.Hero.Etoiles, h.Hero.Classe, h.Hero.Factions, h.LienAme, h.Hero.Equipement, familles[h.Id], _tagsParHero.GetValueOrDefault(h.Id))), _roles, _reglages.LienAmeActif, _chaosAuNiveauMoyen, _caracteristiquesClasses);
     }
 
     private void RemplirGrilleHeros()

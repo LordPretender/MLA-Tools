@@ -35,7 +35,7 @@ internal static class LecteurCompetences
     private const string LettreO = "o";
     // L'OCR rend « AoE » de plusieurs façons (« AO E », « A0 E ») : sans libellé unique, le même tag aurait deux clés.
     private const string VariantesZoneEffet = @"(?i)\ba[o0]\s*e\b";
-    private const string TagZoneEffet = "AoE";
+    internal const string TagZoneEffet = "AoE";
     // Tags déjà rencontrés dans le jeu, sous leur clé normalisée : une lecture absente de la liste est retentée, puis gardée avec une alerte (le jeu peut en avoir d'autres).
     private static readonly HashSet<string> TagsConnus = new[]
     {

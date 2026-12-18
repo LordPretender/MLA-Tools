@@ -3,8 +3,8 @@ using FonctionCout = System.Func<System.Collections.Generic.List<MlaTools.Evalua
 
 namespace MlaTools;
 
-/// <summary><paramref name="Factions"/> sont les factions réelles du héros, que lisent les critères ; <paramref name="LienAme"/> ne joue que sur la résonance.</summary>
-internal sealed record HeroMoteur(int Id, int Etoiles, string Classe, IReadOnlyList<string> Factions, string Equipement, int? Famille = null, bool LienAme = false);
+/// <summary><paramref name="Factions"/> sont les factions réelles du héros, que lisent les critères ; <paramref name="LienAme"/> ne joue que sur la résonance ; <paramref name="Tags"/> sont ses tags de compétences, recensés et manuels (libellés, normalisés par le moteur).</summary>
+internal sealed record HeroMoteur(int Id, int Etoiles, string Classe, IReadOnlyList<string> Factions, string Equipement, int? Famille = null, bool LienAme = false, IReadOnlyList<string>? Tags = null);
 
 /// <summary>Chaos1, Chaos2 et Chaos3 : valeur du 1er, du 2e et du 3e héros Chaos d'une équipe, dans l'unité des points de résonance.</summary>
 internal sealed record PoidsEquipes(double Roles, double Resonance, double Etoiles, double Chaos1 = 15, double Chaos2 = 5, double Chaos3 = 3)
@@ -93,6 +93,11 @@ internal sealed class MoteurEquipes
     public static readonly string[] Portees = [PorteeMelee, PorteeDistance];
     public static readonly string[] TypesDegats = [TypePhysique, TypeMagique];
 
+    /// <summary>Valeur d'une classe sans caractéristiques enregistrées, partagée par le moteur et la fenêtre des classes pour qu'ils ne divergent pas.</summary>
+    public static readonly CaracteristiquesClasse CaracteristiquesRepli = new(PorteeMelee, TypePhysique);
+
+    private static readonly string TagZone = Referentiel.NormaliserTag(LecteurCompetences.TagZoneEffet);
+
     private const string DescriptionSansResonance = "Aucune résonance";
     private const string RaisonHerosImposeIntrouvable = "un héros imposé est introuvable";
     private const string RaisonHerosImposeInterdit = "un héros imposé est interdit dans cette équipe (banni, factions toutes bannies ou étoiles insuffisantes)";
@@ -138,7 +143,8 @@ internal sealed class MoteurEquipes
 
     // Un tank secondaire est un héros lourd qui n'a pas le rôle Tank ; un héros moyen de rôle Tank est déjà compté comme tank.
     private sealed record InfoHero(
-        int Id, int Etoiles, string Role, int IndexRole, int[] Options, ulong Masque, bool ChaosPur, bool TankSecondaire, bool Moyen, string Equipement, int Famille, IReadOnlyList<string> Factions, bool Joker);
+        int Id, int Etoiles, string Role, int IndexRole, int[] Options, ulong Masque, bool ChaosPur, bool TankSecondaire, bool Moyen, string Equipement, int Famille, IReadOnlyList<string> Factions, bool Joker,
+        CaracteristiquesClasse Caracteristiques, IReadOnlySet<string> Tags);
 
     private readonly record struct Resonance(int Points, int Premier, int PremiereFaction, int SecondeFaction);
 
@@ -158,14 +164,18 @@ internal sealed class MoteurEquipes
 
     /// <param name="lienAmeActif">Faux dans un mode de jeu sans lien d'âme : aucun héros n'y devient joker Ordre pour la résonance.</param>
     /// <param name="chaosAuNiveauMoyen">Vrai : un héros Chaos sous la moyenne d'étoiles des autres héros de l'équipe perd son bonus ; faux : tout Chaos compte.</param>
-    public MoteurEquipes(IEnumerable<HeroMoteur> heros, IReadOnlyDictionary<string, string> roles, bool lienAmeActif = true, bool chaosAuNiveauMoyen = true)
+    /// <param name="caracteristiques">Portée et type de dégâts par classe ; une classe absente prend la valeur de repli de la fenêtre des classes (Mêlée, Physique).</param>
+    public MoteurEquipes(
+        IEnumerable<HeroMoteur> heros, IReadOnlyDictionary<string, string> roles, bool lienAmeActif = true, bool chaosAuNiveauMoyen = true,
+        IReadOnlyDictionary<string, CaracteristiquesClasse>? caracteristiques = null)
     {
         _chaosAuNiveauMoyen = chaosAuNiveauMoyen;
         foreach (var faction in FactionsRegulieres)
         {
             IndexerFaction(faction);
         }
-        _infos = heros.Select(h => Construire(h, roles, lienAmeActif)).ToDictionary(h => h.Id);
+        var parClasse = caracteristiques ?? new Dictionary<string, CaracteristiquesClasse>();
+        _infos = heros.Select(h => Construire(h, roles, lienAmeActif, parClasse)).ToDictionary(h => h.Id);
         _famillesPartagees = _infos.Values.Select(h => h.Famille).Distinct().Count() < _infos.Count;
         _comptes = new int[_factions.Count];
     }
@@ -178,6 +188,16 @@ internal sealed class MoteurEquipes
 
     /// <summary>Factions réelles du héros, telles que les critères les lisent : le lien d'âme n'y ajoute rien.</summary>
     public IReadOnlyList<string> FactionsDe(int heroId) => _infos[heroId].Factions;
+
+    public string PorteeDe(int heroId) => _infos[heroId].Caracteristiques.Portee;
+
+    public string TypeDegatsDe(int heroId) => _infos[heroId].Caracteristiques.TypeDegats;
+
+    /// <summary>Un héros est « de zone » dès qu'une de ses compétences porte le tag AoE, quelle qu'elle soit.</summary>
+    public bool EstDeZone(int heroId) => _infos[heroId].Tags.Contains(TagZone);
+
+    /// <summary>Tags du héros sous leur forme normalisée (Referentiel.NormaliserTag), comme les compare un critère de tag.</summary>
+    public IReadOnlySet<string> TagsDe(int heroId) => _infos[heroId].Tags;
 
     /// <summary>Motif pour lequel une équipe n'est pas générée (un imposé qu'aucune composition valide ne peut tenir, ou aucun héros autorisé par les critères) ; nul quand elle l'est.</summary>
     public string? RaisonInactive(CriteresEquipe criteres)
@@ -258,16 +278,18 @@ internal sealed class MoteurEquipes
         return [.. candidates.Values.OrderBy(c => c.Cout).Take(nombreVariantes).Select(c => c.Repartition)];
     }
 
-    public static HeroMoteur CreerHero(int id, int etoiles, string classe, IReadOnlyList<string> factions, bool lienAme, string equipement, int? famille = null) =>
-        new(id, etoiles, classe, factions, equipement, famille, lienAme);
+    public static HeroMoteur CreerHero(int id, int etoiles, string classe, IReadOnlyList<string> factions, bool lienAme, string equipement, int? famille = null, IReadOnlyList<string>? tags = null) =>
+        new(id, etoiles, classe, factions, equipement, famille, lienAme, tags);
 
     // Le lien d'âme fait compter le héros dans la faction Ordre pour la résonance seulement ; les critères de faction lisent les factions réelles du héros.
     public static IReadOnlyList<string> FactionsEffectives(IReadOnlyList<string> factions, bool lienAme) =>
         lienAme && !factions.Contains(FactionOrdre) ? [.. factions, FactionOrdre] : factions;
 
-    private InfoHero Construire(HeroMoteur hero, IReadOnlyDictionary<string, string> roles, bool lienAmeActif)
+    private InfoHero Construire(HeroMoteur hero, IReadOnlyDictionary<string, string> roles, bool lienAmeActif, IReadOnlyDictionary<string, CaracteristiquesClasse> parClasse)
     {
         var role = roles.TryGetValue(hero.Classe, out var attribue) ? attribue : RoleDps;
+        var caracteristiques = parClasse.TryGetValue(hero.Classe, out var enregistrees) ? enregistrees : CaracteristiquesRepli;
+        var tags = (hero.Tags ?? []).Select(Referentiel.NormaliserTag).Where(t => t.Length > 0).ToHashSet();
         var indexRole = role switch
         {
             RoleDps => IndexDps,
@@ -284,7 +306,7 @@ internal sealed class MoteurEquipes
         // Le Chaos l'emporte sur toute autre faction : le héros ne résonne pas mais donne un bonus aux alliés.
         if (hero.Factions.Contains(FactionChaos))
         {
-            return new InfoHero(hero.Id, hero.Etoiles, role, indexRole, [], 0, true, tankSecondaire, moyen, equipement, famille, hero.Factions, Joker: false);
+            return new InfoHero(hero.Id, hero.Etoiles, role, indexRole, [], 0, true, tankSecondaire, moyen, equipement, famille, hero.Factions, Joker: false, caracteristiques, tags);
         }
         var factions = FactionsEffectives(hero.Factions, hero.LienAme && lienAmeActif).ToList();
         var joker = factions.Contains(FactionOrdre);
@@ -295,7 +317,7 @@ internal sealed class MoteurEquipes
 
         var options = factions.Select(IndexerFaction).ToArray();
         var masque = options.Aggregate(0UL, (acc, index) => acc | (1UL << index));
-        return new InfoHero(hero.Id, hero.Etoiles, role, indexRole, options, masque, false, tankSecondaire, moyen, equipement, famille, hero.Factions, joker);
+        return new InfoHero(hero.Id, hero.Etoiles, role, indexRole, options, masque, false, tankSecondaire, moyen, equipement, famille, hero.Factions, joker, caracteristiques, tags);
     }
 
     private int IndexerFaction(string faction)
