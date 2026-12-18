@@ -193,7 +193,7 @@ internal sealed class FormEquipes : FormBase
             SurClic = Cliquer,
             EstSousMinimum = EstSousMinimum,
             RaisonInactive = rang => _moteur.RaisonInactive(_reglages.Criteres(rang, _parId.ContainsKey)),
-            CriteresNonTenus = (ids, rang) => _reglages.Criteres(rang, _parId.ContainsKey).Ecarts(ids, EtoilesDe, FactionsDe) > 0,
+            CriteresNonTenus = (ids, rang) => _reglages.Criteres(rang, _parId.ContainsKey).Ecarts(ids, EtoilesDe, FactionsDe, DegatsDe) > 0,
             SurReglage = ReglerEquipe,
             ResumeReglages = ResumeReglages,
         };
@@ -1026,6 +1026,8 @@ internal sealed class FormEquipes : FormBase
 
     private IReadOnlyList<string> FactionsDe(int id) => _parId[id].Hero.Factions;
 
+    private ProfilDegats DegatsDe(int id) => _moteur.DegatsDe(id);
+
     // Les listes se reconstruisent depuis la base : une classe ou une faction n'existe que si un héros la porte.
     private void ActualiserFiltres()
     {
@@ -1275,7 +1277,7 @@ internal sealed class FormEquipes : FormBase
     {
         var evaluations = _variantes[index].Equipes.Select(e => _moteur.Evaluer(e)).ToList();
         var criteres = Criteres(evaluations.Count);
-        var alerte = evaluations.Select((e, rang) => e.PenaliteRoles > 0 || EstSousMinimum(e, rang) || criteres[rang].Ecarts(_variantes[index].Equipes[rang], EtoilesDe, FactionsDe) > 0).Any(a => a);
+        var alerte = evaluations.Select((e, rang) => e.PenaliteRoles > 0 || EstSousMinimum(e, rang) || criteres[rang].Ecarts(_variantes[index].Equipes[rang], EtoilesDe, FactionsDe, DegatsDe) > 0).Any(a => a);
         return $"{index + 1} · {string.Join(SeparateurPoints, evaluations.Select(e => e.Etoiles))}{(alerte ? SigneAlerte : string.Empty)}";
     }
 

@@ -22,6 +22,9 @@ internal enum ModeGeneration
     SommeMaximale = 1,
 }
 
+/// <summary>Ce que les critères de dégâts lisent d'un héros : portée et type de sa classe, et s'il porte un tag AoE.</summary>
+internal readonly record struct ProfilDegats(string Portee, string TypeDegats, bool DeZone);
+
 internal sealed record EvaluationEquipe(int Dps, int Tanks, int TanksSecondaires, int Soutiens, int Etoiles, int PenaliteRoles, int Points, string Description, int Chaos = 0);
 
 /// <summary>Héros et factions imposés ou bannis d'une équipe, et étoiles minimum de chaque héros (0 = aucun seuil) ; contrainte dure, tenue avant tout score.</summary>
@@ -51,6 +54,19 @@ internal sealed record CriteresEquipe(IReadOnlySet<int> Imposes, IReadOnlySet<in
         Imposes.Count == 0 && Bannis.Count == 0 && EtoilesMiniHeros == 0 && FactionsImposees.Count == 0 && FactionsBannies.Count == 0
         && Portee is null && TypeDegats is null && Zone is null && TagsAuMoinsUn.Count == 0;
 
+    /// <summary>Portée, type et zone se cumulent et valent pour chaque héros de l'équipe ; sans profil (nul), rien n'est exigé.</summary>
+    public bool DegatsInterdits(int id, Func<int, ProfilDegats>? degatsDe)
+    {
+        if (degatsDe is null || (Portee is null && TypeDegats is null && Zone is null))
+        {
+            return false;
+        }
+        var profil = degatsDe(id);
+        return (Portee is not null && profil.Portee != Portee)
+            || (TypeDegats is not null && profil.TypeDegats != TypeDegats)
+            || (Zone is not null && profil.DeZone != (Zone == MoteurEquipes.ZoneDeZone));
+    }
+
     public int FactionsManquantes(IReadOnlyCollection<int> equipe, Func<int, IReadOnlyList<string>> factionsDe) =>
         FactionsImposees.Count(faction => !equipe.Any(id => factionsDe(id).Contains(faction)));
 
@@ -61,9 +77,9 @@ internal sealed record CriteresEquipe(IReadOnlySet<int> Imposes, IReadOnlySet<in
     public int HerosDeFactionBannie(IReadOnlyCollection<int> equipe, Func<int, IReadOnlyList<string>> factionsDe) =>
         equipe.Count(id => FactionsToutesBannies(factionsDe(id)));
 
-    /// <summary>Un héros interdit n'entre jamais dans l'équipe : banni, de factions toutes bannies, ou sous le seuil d'étoiles par héros.</summary>
-    public bool Interdit(int id, Func<int, int> etoilesDe, Func<int, IReadOnlyList<string>> factionsDe) =>
-        Bannis.Contains(id) || FactionsToutesBannies(factionsDe(id)) || (EtoilesMiniHeros > 0 && etoilesDe(id) < EtoilesMiniHeros);
+    /// <summary>Un héros interdit n'entre jamais dans l'équipe : banni, de factions toutes bannies, sous le seuil d'étoiles par héros, ou hors des critères de portée, de type et de zone.</summary>
+    public bool Interdit(int id, Func<int, int> etoilesDe, Func<int, IReadOnlyList<string>> factionsDe, Func<int, ProfilDegats>? degatsDe = null) =>
+        Bannis.Contains(id) || FactionsToutesBannies(factionsDe(id)) || (EtoilesMiniHeros > 0 && etoilesDe(id) < EtoilesMiniHeros) || DegatsInterdits(id, degatsDe);
 
     public IEnumerable<int> ImposesManquants(IReadOnlyCollection<int> equipe) => Imposes.Where(id => !equipe.Contains(id));
 
@@ -75,10 +91,12 @@ internal sealed record CriteresEquipe(IReadOnlySet<int> Imposes, IReadOnlySet<in
 
     /// <param name="etoilesDe">Étoiles d'un héros ; inutile (nul) tant qu'aucun seuil par héros n'est réglé.</param>
     /// <param name="factionsDe">Factions d'un héros ; inutile (nul) tant qu'aucune faction n'est imposée ou bannie.</param>
-    public int Ecarts(IReadOnlyCollection<int> equipe, Func<int, int>? etoilesDe = null, Func<int, IReadOnlyList<string>>? factionsDe = null) =>
+    /// <param name="degatsDe">Profil de dégâts d'un héros ; inutile (nul) tant qu'aucune portée, aucun type ni aucune zone n'est réglé.</param>
+    public int Ecarts(IReadOnlyCollection<int> equipe, Func<int, int>? etoilesDe = null, Func<int, IReadOnlyList<string>>? factionsDe = null, Func<int, ProfilDegats>? degatsDe = null) =>
         ImposesManquants(equipe).Count() + BannisPresents(equipe).Count()
         + (EtoilesMiniHeros > 0 && etoilesDe is not null ? EtoilesManquantes(equipe, etoilesDe) : 0)
-        + (factionsDe is null ? 0 : FactionsManquantes(equipe, factionsDe) + HerosDeFactionBannie(equipe, factionsDe));
+        + (factionsDe is null ? 0 : FactionsManquantes(equipe, factionsDe) + HerosDeFactionBannie(equipe, factionsDe))
+        + equipe.Count(id => DegatsInterdits(id, degatsDe));
 }
 
 internal sealed record RepartitionEquipes(IReadOnlyList<IReadOnlyList<int>> Equipes, IReadOnlyList<int> Reserve);
@@ -117,7 +135,7 @@ internal sealed class MoteurEquipes
 
     private const string DescriptionSansResonance = "Aucune résonance";
     private const string RaisonHerosImposeIntrouvable = "un héros imposé est introuvable";
-    private const string RaisonHerosImposeInterdit = "un héros imposé est interdit dans cette équipe (banni, factions toutes bannies ou étoiles insuffisantes)";
+    private const string RaisonHerosImposeInterdit = "un héros imposé est interdit dans cette équipe (banni, factions toutes bannies, étoiles insuffisantes ou hors portée, type ou zone)";
     private const string RaisonAucunHeroAutorise = "aucun héros n'est autorisé par les critères de cette équipe";
     private const string RaisonFactionImposeeIntrouvable = "aucun héros autorisé ne porte la faction imposée {0}";
     private const string FactionOrdre = Referentiel.FactionOrdre;
@@ -210,6 +228,10 @@ internal sealed class MoteurEquipes
 
     public string TypeDegatsDe(int heroId) => _infos[heroId].Caracteristiques.TypeDegats;
 
+    public ProfilDegats DegatsDe(int heroId) => new(PorteeDe(heroId), TypeDegatsDe(heroId), EstDeZone(heroId));
+
+    private bool Interdit(CriteresEquipe criteres, int id) => criteres.Interdit(id, EtoilesDe, FactionsDe, DegatsDe);
+
     /// <summary>Un héros est « de zone » dès qu'une de ses compétences porte le tag AoE, quelle qu'elle soit.</summary>
     public bool EstDeZone(int heroId) => _infos[heroId].Tags.Contains(TagZone);
 
@@ -225,20 +247,20 @@ internal sealed class MoteurEquipes
             {
                 return RaisonHerosImposeIntrouvable;
             }
-            if (criteres.Interdit(id, EtoilesDe, FactionsDe))
+            if (Interdit(criteres, id))
             {
                 return RaisonHerosImposeInterdit;
             }
         }
         foreach (var faction in criteres.FactionsImposees)
         {
-            if (!_infos.Keys.Any(id => !criteres.Interdit(id, EtoilesDe, FactionsDe) && FactionsDe(id).Contains(faction)))
+            if (!_infos.Keys.Any(id => !Interdit(criteres, id) && FactionsDe(id).Contains(faction)))
             {
                 return string.Format(CultureInfo.CurrentCulture, RaisonFactionImposeeIntrouvable, faction);
             }
         }
         // Sans aucun héros autorisé, l'équipe ne se remplira jamais : la laisser en jeu ferait déposer là des héros que l'optimiseur croit utiles, puis perdus.
-        if (_infos.Count > 0 && _infos.Keys.All(id => criteres.Interdit(id, EtoilesDe, FactionsDe)))
+        if (_infos.Count > 0 && _infos.Keys.All(id => Interdit(criteres, id)))
         {
             return RaisonAucunHeroAutorise;
         }
@@ -611,7 +633,7 @@ internal sealed class MoteurEquipes
         var allegees = new List<int>();
         for (var rang = 0; rang < Math.Min(equipes.Count, criteres.Count); rang++)
         {
-            var interdits = equipes[rang].Where(id => criteres[rang].Interdit(id, EtoilesDe, FactionsDe)).ToList();
+            var interdits = equipes[rang].Where(id => Interdit(criteres[rang], id)).ToList();
             if (interdits.Count > 0)
             {
                 equipes[rang].RemoveAll(interdits.Contains);
@@ -632,7 +654,7 @@ internal sealed class MoteurEquipes
         {
             var famillesPrises = equipes.SelectMany(e => e).Select(id => _infos[id].Famille).ToHashSet();
             var candidats = reserve
-                .Where(id => !criteres[rang].Interdit(id, EtoilesDe, FactionsDe)
+                .Where(id => !Interdit(criteres[rang], id)
                     && !criteres.Where((_, autre) => autre != rang).Any(c => c.Imposes.Contains(id))
                     && !(_famillesPartagees && famillesPrises.Contains(_infos[id].Famille)))
                 .Select(id => (Id: id, Score: Score(Evaluer([.. equipe, id]), poids)))
@@ -653,7 +675,7 @@ internal sealed class MoteurEquipes
         var ecarts = 0;
         for (var i = 0; i < nombreEquipes && i < criteres.Count; i++)
         {
-            ecarts += criteres[i].Ecarts(equipes[i], EtoilesDe, FactionsDe);
+            ecarts += criteres[i].Ecarts(equipes[i], EtoilesDe, FactionsDe, DegatsDe);
         }
         return ecarts;
     }
