@@ -70,6 +70,10 @@ internal sealed record CriteresEquipe(IReadOnlySet<int> Imposes, IReadOnlySet<in
     public int FactionsManquantes(IReadOnlyCollection<int> equipe, Func<int, IReadOnlyList<string>> factionsDe) =>
         FactionsImposees.Count(faction => !equipe.Any(id => factionsDe(id).Contains(faction)));
 
+    /// <summary>Nombre de tags requis qu'aucun héros de l'équipe ne porte.</summary>
+    public int TagsManquants(IReadOnlyCollection<int> equipe, Func<int, IReadOnlySet<string>> tagsDe) =>
+        TagsAuMoinsUn.Count(tag => !equipe.Any(id => tagsDe(id).Contains(tag)));
+
     // Un héros sans faction n'est jamais exclu : « toutes bannies » serait vrai à vide.
     private bool FactionsToutesBannies(IReadOnlyList<string> factions) =>
         factions.Count > 0 && factions.All(FactionsBannies.Contains);
@@ -92,11 +96,15 @@ internal sealed record CriteresEquipe(IReadOnlySet<int> Imposes, IReadOnlySet<in
     /// <param name="etoilesDe">Étoiles d'un héros ; inutile (nul) tant qu'aucun seuil par héros n'est réglé.</param>
     /// <param name="factionsDe">Factions d'un héros ; inutile (nul) tant qu'aucune faction n'est imposée ou bannie.</param>
     /// <param name="degatsDe">Profil de dégâts d'un héros ; inutile (nul) tant qu'aucune portée, aucun type ni aucune zone n'est réglé.</param>
-    public int Ecarts(IReadOnlyCollection<int> equipe, Func<int, int>? etoilesDe = null, Func<int, IReadOnlyList<string>>? factionsDe = null, Func<int, ProfilDegats>? degatsDe = null) =>
+    /// <param name="tagsDe">Tags normalisés d'un héros ; inutile (nul) tant qu'aucun tag n'est requis.</param>
+    public int Ecarts(
+        IReadOnlyCollection<int> equipe, Func<int, int>? etoilesDe = null, Func<int, IReadOnlyList<string>>? factionsDe = null, Func<int, ProfilDegats>? degatsDe = null,
+        Func<int, IReadOnlySet<string>>? tagsDe = null) =>
         ImposesManquants(equipe).Count() + BannisPresents(equipe).Count()
         + (EtoilesMiniHeros > 0 && etoilesDe is not null ? EtoilesManquantes(equipe, etoilesDe) : 0)
         + (factionsDe is null ? 0 : FactionsManquantes(equipe, factionsDe) + HerosDeFactionBannie(equipe, factionsDe))
-        + equipe.Count(id => DegatsInterdits(id, degatsDe));
+        + equipe.Count(id => DegatsInterdits(id, degatsDe))
+        + (tagsDe is null ? 0 : TagsManquants(equipe, tagsDe));
 }
 
 internal sealed record RepartitionEquipes(IReadOnlyList<IReadOnlyList<int>> Equipes, IReadOnlyList<int> Reserve);
@@ -138,6 +146,7 @@ internal sealed class MoteurEquipes
     private const string RaisonHerosImposeInterdit = "un héros imposé est interdit dans cette équipe (banni, factions toutes bannies, étoiles insuffisantes ou hors portée, type ou zone)";
     private const string RaisonAucunHeroAutorise = "aucun héros n'est autorisé par les critères de cette équipe";
     private const string RaisonFactionImposeeIntrouvable = "aucun héros autorisé ne porte la faction imposée {0}";
+    private const string RaisonTagRequisIntrouvable = "aucun héros autorisé ne porte le tag requis {0}";
     private const string FactionOrdre = Referentiel.FactionOrdre;
     private const string FactionChaos = Referentiel.FactionChaos;
     private const int IndexDps = 0;
@@ -257,6 +266,13 @@ internal sealed class MoteurEquipes
             if (!_infos.Keys.Any(id => !Interdit(criteres, id) && FactionsDe(id).Contains(faction)))
             {
                 return string.Format(CultureInfo.CurrentCulture, RaisonFactionImposeeIntrouvable, faction);
+            }
+        }
+        foreach (var tag in criteres.TagsAuMoinsUn)
+        {
+            if (!_infos.Keys.Any(id => !Interdit(criteres, id) && TagsDe(id).Contains(tag)))
+            {
+                return string.Format(CultureInfo.CurrentCulture, RaisonTagRequisIntrouvable, tag);
             }
         }
         // Sans aucun héros autorisé, l'équipe ne se remplira jamais : la laisser en jeu ferait déposer là des héros que l'optimiseur croit utiles, puis perdus.
@@ -615,7 +631,7 @@ internal sealed class MoteurEquipes
 
     // ---------- Optimisation par échanges (somme maximale, étoiles minimum) ----------
 
-    // Un écart de critère (imposé manquant, banni présent, faction imposée absente, héros de faction bannie, étoiles sous le seuil) coûte plus que n'importe quelle perte de score :
+    // Un écart de critère (imposé manquant, banni présent, faction imposée absente, héros de faction bannie, étoiles sous le seuil, tag requis absent) coûte plus que n'importe quelle perte de score :
     // le coût guide la recherche vers zéro écart, et Respecter garantit ensuite les interdits.
     // Les équipes inactives restent vides : leur score constant fausserait l'écart à la moyenne de la somme maximale, elles n'y comptent donc pas.
     private FonctionCout CoutDuMode(PoidsEquipes poids, ModeGeneration mode, IReadOnlyList<int> etoilesMinimum, IReadOnlyList<CriteresEquipe> criteres, IReadOnlySet<int> inactives)
@@ -675,7 +691,7 @@ internal sealed class MoteurEquipes
         var ecarts = 0;
         for (var i = 0; i < nombreEquipes && i < criteres.Count; i++)
         {
-            ecarts += criteres[i].Ecarts(equipes[i], EtoilesDe, FactionsDe, DegatsDe);
+            ecarts += criteres[i].Ecarts(equipes[i], EtoilesDe, FactionsDe, DegatsDe, TagsDe);
         }
         return ecarts;
     }
