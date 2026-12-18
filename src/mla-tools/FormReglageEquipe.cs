@@ -15,8 +15,15 @@ internal sealed class FormReglageEquipe : FormDialogue
     private const string OngletFactions = "Factions";
     private const string OngletEquipement = "Équipement";
     private const string OngletEtoiles = "Étoiles";
+    private const string OngletDegats = "Dégâts";
+    private const string LibelleDegatsPortee = "Portée";
+    private const string LibelleDegatsType = "Type de dégâts";
+    private const string LibelleDegatsZone = "Zone";
+    private const string LibelleAucune = "(aucune contrainte)";
+    private const string MessageDegats = "Exigé de tous les héros de l'équipe ; les critères choisis se cumulent.";
     private const string LibelleReinitialiser = "Réinitialiser";
     private const int LargeurChamp = 70;
+    private const int LargeurListeDegats = 150;
 
     private readonly int _equipe;
     private readonly IReadOnlyList<HeroStocke> _heros;
@@ -26,6 +33,9 @@ internal sealed class FormReglageEquipe : FormDialogue
     private readonly ListBox _bannis = new() { Dock = DockStyle.Fill, IntegralHeight = false };
     private readonly CheckedListBox _factionsImposees = ConstruireListeFactions();
     private readonly CheckedListBox _factionsBannies = ConstruireListeFactions();
+    private readonly ComboBox _portee;
+    private readonly ComboBox _typeDegats;
+    private readonly ComboBox _zone;
     // Remplir les listes coche des cases : ces cochages ne sont pas des saisies et ne doivent pas toucher aux réglages.
     private bool _remplissage;
 
@@ -39,12 +49,16 @@ internal sealed class FormReglageEquipe : FormDialogue
         _equipe = equipe;
         _heros = heros;
         Reglages = reglages.Copier();
+        _portee = ConstruireListeChoix(MoteurEquipes.Portees, Reglages.Portee(equipe));
+        _typeDegats = ConstruireListeChoix(MoteurEquipes.TypesDegats, Reglages.TypeDegats(equipe));
+        _zone = ConstruireListeChoix(MoteurEquipes.Zones, Reglages.Zone(equipe));
 
         var onglets = new TabControl { Dock = DockStyle.Fill };
         onglets.TabPages.Add(ConstruireOngletHeros());
         onglets.TabPages.Add(ConstruireOngletVide(OngletRoles));
         onglets.TabPages.Add(ConstruireOngletFactions());
         onglets.TabPages.Add(ConstruireOngletVide(OngletEquipement));
+        onglets.TabPages.Add(ConstruireOngletDegats());
         var tableEtoiles = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
         if (etoilesMinimum is { } valeur)
         {
@@ -59,6 +73,9 @@ internal sealed class FormReglageEquipe : FormDialogue
         var boutons = ConstruireBoutons(() =>
         {
             Reglages.FixerEtoilesMiniHeros(_equipe, (int)_minimumHeros.Value);
+            Reglages.FixerPortee(_equipe, ValeurChoisie(_portee));
+            Reglages.FixerTypeDegats(_equipe, ValeurChoisie(_typeDegats));
+            Reglages.FixerZone(_equipe, ValeurChoisie(_zone));
             DialogResult = DialogResult.OK;
         });
         var reinitialiser = new Button { Text = LibelleReinitialiser, AutoSize = true };
@@ -100,6 +117,29 @@ internal sealed class FormReglageEquipe : FormDialogue
         table.Controls.Add(BarreListe(AjouterImpose, () => Retirer(_imposes, Reglages.RetirerImpose)), 0, 2);
         table.Controls.Add(BarreListe(AjouterBanni, () => Retirer(_bannis, Reglages.RetirerBanni)), 1, 2);
         return ConstruireOnglet(OngletHeros, table);
+    }
+
+    private static ComboBox ConstruireListeChoix(IEnumerable<string> valeurs, string? courante)
+    {
+        var liste = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = LargeurListeDegats };
+        liste.Items.Add(LibelleAucune);
+        liste.Items.AddRange([.. valeurs]);
+        liste.SelectedItem = courante ?? LibelleAucune;
+        return liste;
+    }
+
+    // Le libellé « aucune contrainte » n'est pas une valeur du moteur : il se traduit en null.
+    private static string? ValeurChoisie(ComboBox liste) => liste.SelectedItem is string valeur && valeur != LibelleAucune ? valeur : null;
+
+    private TabPage ConstruireOngletDegats()
+    {
+        var table = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
+        OutilsDialogue.AjouterLigne(table, LibelleDegatsPortee, _portee);
+        OutilsDialogue.AjouterLigne(table, LibelleDegatsType, _typeDegats);
+        OutilsDialogue.AjouterLigne(table, LibelleDegatsZone, _zone);
+        var page = ConstruireOnglet(OngletDegats, table);
+        page.Controls.Add(new Label { Text = MessageDegats, Dock = DockStyle.Top, AutoSize = true, ForeColor = Color.DimGray });
+        return page;
     }
 
     private static CheckedListBox ConstruireListeFactions()
@@ -194,6 +234,9 @@ internal sealed class FormReglageEquipe : FormDialogue
             _minimum.Value = 0;
         }
         _minimumHeros.Value = 0;
+        _portee.SelectedItem = LibelleAucune;
+        _typeDegats.SelectedItem = LibelleAucune;
+        _zone.SelectedItem = LibelleAucune;
         RemplirListes();
     }
 
