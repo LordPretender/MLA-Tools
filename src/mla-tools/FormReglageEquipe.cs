@@ -20,6 +20,7 @@ internal sealed class FormReglageEquipe : FormDialogue
     private const string LibelleDegatsType = "Type de dégâts";
     private const string LibelleDegatsZone = "Zone";
     private const string LibelleAucune = "(aucune contrainte)";
+    private const string LibelleTags = "Tags de compétences (au moins un héros de l'équipe doit porter chaque tag coché)";
     private const string MessageDegats = "Exigé de tous les héros de l'équipe ; les critères choisis se cumulent.";
     private const string LibelleReinitialiser = "Réinitialiser";
     private const int LargeurChamp = 70;
@@ -36,6 +37,7 @@ internal sealed class FormReglageEquipe : FormDialogue
     private readonly ComboBox _portee;
     private readonly ComboBox _typeDegats;
     private readonly ComboBox _zone;
+    private readonly CheckedListBox _tags;
     // Remplir les listes coche des cases : ces cochages ne sont pas des saisies et ne doivent pas toucher aux réglages.
     private bool _remplissage;
 
@@ -43,7 +45,8 @@ internal sealed class FormReglageEquipe : FormDialogue
     /// <param name="etoilesMinimum">Minimum courant ; nul quand le réglage n'existe pas dans le mode courant.</param>
     /// <param name="reglages">Réglages de toutes les équipes ; le dialogue travaille sur une copie, rendue par <see cref="Reglages"/>.</param>
     /// <param name="heros">Héros de la base, pour nommer et choisir les héros imposés ou bannis.</param>
-    public FormReglageEquipe(int equipe, int? etoilesMinimum, ReglagesEquipes reglages, IReadOnlyList<HeroStocke> heros)
+    /// <param name="tagsRecenses">Libellés des tags de compétences proposés pour le critère « au moins un ».</param>
+    public FormReglageEquipe(int equipe, int? etoilesMinimum, ReglagesEquipes reglages, IReadOnlyList<HeroStocke> heros, IReadOnlyList<string> tagsRecenses)
         : base($"Réglages — Équipe {equipe + 1}", new Size(460, 380))
     {
         _equipe = equipe;
@@ -52,6 +55,7 @@ internal sealed class FormReglageEquipe : FormDialogue
         _portee = ConstruireListeChoix(MoteurEquipes.Portees, Reglages.Portee(equipe));
         _typeDegats = ConstruireListeChoix(MoteurEquipes.TypesDegats, Reglages.TypeDegats(equipe));
         _zone = ConstruireListeChoix(MoteurEquipes.Zones, Reglages.Zone(equipe));
+        _tags = ConstruireListeTags(tagsRecenses, Reglages.TagsAuMoinsUn(equipe));
 
         var onglets = new TabControl { Dock = DockStyle.Fill };
         onglets.TabPages.Add(ConstruireOngletHeros());
@@ -131,15 +135,46 @@ internal sealed class FormReglageEquipe : FormDialogue
     // Le libellé « aucune contrainte » n'est pas une valeur du moteur : il se traduit en null.
     private static string? ValeurChoisie(ComboBox liste) => liste.SelectedItem is string valeur && valeur != LibelleAucune ? valeur : null;
 
+    // Un tag déjà réglé mais absent du recensement reste proposé (sous sa forme normalisée) : un critère actif ne doit jamais être invisible.
+    private static CheckedListBox ConstruireListeTags(IEnumerable<string> recenses, IEnumerable<string> reglees)
+    {
+        var liste = new CheckedListBox { Dock = DockStyle.Fill, IntegralHeight = false, CheckOnClick = true };
+        var libelles = recenses.ToList();
+        var cles = libelles.Select(Referentiel.NormaliserTag).ToHashSet();
+        liste.Items.AddRange([.. libelles, .. reglees.Where(t => !cles.Contains(t))]);
+        return liste;
+    }
+
     private TabPage ConstruireOngletDegats()
     {
         var table = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
         OutilsDialogue.AjouterLigne(table, LibelleDegatsPortee, _portee);
         OutilsDialogue.AjouterLigne(table, LibelleDegatsType, _typeDegats);
         OutilsDialogue.AjouterLigne(table, LibelleDegatsZone, _zone);
-        var page = ConstruireOnglet(OngletDegats, table);
+        _tags.ItemCheck += (_, e) => BasculerTag(e);
+        // Ordre d'ajout = ordre d'amarrage : la liste, qui remplit le reste, se pose en premier ; le texte d'aide reste tout en haut.
+        var page = ConstruireOnglet(OngletDegats, _tags);
+        page.Controls.Add(new Label { Text = LibelleTags, Dock = DockStyle.Top, AutoSize = true });
+        page.Controls.Add(table);
         page.Controls.Add(new Label { Text = MessageDegats, Dock = DockStyle.Top, AutoSize = true, ForeColor = Color.DimGray });
         return page;
+    }
+
+    private void BasculerTag(ItemCheckEventArgs e)
+    {
+        if (_remplissage)
+        {
+            return;
+        }
+        var tag = (string)_tags.Items[e.Index];
+        if (e.NewValue == CheckState.Checked)
+        {
+            Reglages.AjouterTagAuMoinsUn(_equipe, tag);
+        }
+        else
+        {
+            Reglages.RetirerTagAuMoinsUn(_equipe, tag);
+        }
     }
 
     private static CheckedListBox ConstruireListeFactions()
@@ -245,16 +280,19 @@ internal sealed class FormReglageEquipe : FormDialogue
         Remplir(_imposes, Reglages.Imposes(_equipe));
         Remplir(_bannis, Reglages.Bannis(_equipe));
         _remplissage = true;
-        Cocher(_factionsImposees, Reglages.FactionsImposees(_equipe));
-        Cocher(_factionsBannies, Reglages.FactionsBannies(_equipe));
+        Cocher(_factionsImposees, Reglages.FactionsImposees(_equipe).Contains);
+        Cocher(_factionsBannies, Reglages.FactionsBannies(_equipe).Contains);
+        var tagsRegles = Reglages.TagsAuMoinsUn(_equipe);
+        // Les tags se stockent normalisés : l'élément affiché, lui, garde son libellé lu.
+        Cocher(_tags, libelle => tagsRegles.Contains(Referentiel.NormaliserTag(libelle)));
         _remplissage = false;
     }
 
-    private static void Cocher(CheckedListBox liste, IReadOnlyCollection<string> choisies)
+    private static void Cocher(CheckedListBox liste, Func<string, bool> estCoche)
     {
         for (var i = 0; i < liste.Items.Count; i++)
         {
-            liste.SetItemChecked(i, choisies.Contains((string)liste.Items[i]));
+            liste.SetItemChecked(i, estCoche((string)liste.Items[i]));
         }
     }
 

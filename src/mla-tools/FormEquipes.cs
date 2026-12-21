@@ -985,13 +985,15 @@ internal sealed class FormEquipes : FormBase
 
     private ModeGeneration ModeEffectif => MoteurEquipes.ModeEffectif(_mode, (int)_nombreEquipes.Value);
 
+    private IReadOnlyList<string> TagsRecenses() => Referentiel.TagsDistincts(_tagsParHero.Values.SelectMany(t => t));
+
     private int Minimum(int equipe) => equipe < _etoilesMinimum.Count ? _etoilesMinimum[equipe] : 0;
 
     // Minimums et critères vivent dans _etoilesMinimum et _reglages, indépendamment des cartes affichées (une carte vide garde les siens).
     private void ReglerEquipe(int equipe)
     {
         int? minimum = ModeEffectif == ModeGeneration.MeilleureEquipeDAbord ? Minimum(equipe) : null;
-        using var dialogue = new FormReglageEquipe(equipe, minimum, _reglages, _heros);
+        using var dialogue = new FormReglageEquipe(equipe, minimum, _reglages, _heros, TagsRecenses());
         if (dialogue.ShowDialog(this) == DialogResult.OK)
         {
             ChangerReglages(equipe, dialogue.EtoilesMinimum, dialogue.Reglages);
@@ -1039,7 +1041,7 @@ internal sealed class FormEquipes : FormBase
             ReremplirFiltre(_filtreClasse, _heros.Select(h => h.Hero.Classe));
             ReremplirFiltre(_filtreRole, MoteurEquipes.Roles);
             ReremplirFiltre(_filtreFaction, _heros.SelectMany(h => h.Hero.Factions));
-            ReremplirFiltre(_filtreTag, Referentiel.TagsDistincts(_tagsParHero.Values.SelectMany(t => t)));
+            ReremplirFiltre(_filtreTag, TagsRecenses());
         }
         finally
         {
