@@ -1,5 +1,7 @@
 # MLA Tools
 
+> **Projet abandonné (30 décembre 2026).** Je ne joue plus à Mobile Legends: Adventure : l'application n'est plus maintenue. Le code reste disponible en l'état.
+
 Un assistant pour Mobile Legends: Adventure : il lit tes héros directement dans le jeu, puis te propose des équipes toutes prêtes à partir de ta collection.
 
 ## À quoi ça sert
